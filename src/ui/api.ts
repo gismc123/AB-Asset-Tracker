@@ -106,7 +106,7 @@ export interface LoanClient {
   accounts(): Promise<BudgetAccount[]>;
   /** Use an Actual account's balance as the asset's value (null: the values entered here). */
   setAssetAccount(assetId: number, accountId: string | null): Promise<StateView>;
-  addAssetValue(assetId: number, value: { date: ISODate; value: Cents; source: string }): Promise<StateView>;
+  addAssetValue(assetId: number, value: { date: ISODate; value: Cents; source: string; mileage?: number | null }): Promise<StateView>;
   deleteAssetValue(assetId: number, valueId: number): Promise<StateView>;
   addEscrowEntry(entry: { date: ISODate; kind: EscrowKind; amount: Cents; note: string }): Promise<StateView>;
   deleteEscrowEntry(id: number): Promise<StateView>;

@@ -42,7 +42,7 @@ export function valueScreenLabel(kind: AssetKind | null | undefined): string {
 /** Where value estimates usually come from, by asset kind. */
 export const VALUE_SOURCES: Record<AssetKind, string[]> = {
   home: ['Appraisal', 'Tax assessment', 'Online estimate', 'Broker price opinion'],
-  vehicle: ['Pricing guide', 'Dealer offer', 'Online estimate', 'Appraisal'],
+  vehicle: ['Kelley Blue Book', 'Pricing guide', 'Dealer offer', 'Online estimate', 'Appraisal'],
   other: ['Appraisal', 'Online estimate', 'Offer'],
 };
 

@@ -12,7 +12,7 @@ import { BankTableView } from './BankTableView.js';
 import { BalanceChart } from './BalanceChart.js';
 import { DetailsView } from './DetailsView.js';
 import { EffectiveRateNote } from './EffectiveRateNote.js';
-import { EquityView } from './EquityView.js';
+import { EquityView, staleVehicleValue } from './EquityView.js';
 import { EscrowView } from './EscrowView.js';
 import { LoanPicker, type PickerScreen } from './LoanPicker.js';
 import { LoanSettings } from './LoanSettings.js';
@@ -326,6 +326,7 @@ function LoanScreens({ client, picker, footer, onChange, onRename, onArchive, on
   };
 
   const current = s && s.currentPayment ? s.rows[s.currentPayment - 1] : undefined;
+  const staleValue = staleVehicleValue(state);
 
   return (
     <div className="mt-page">
@@ -393,6 +394,16 @@ function LoanScreens({ client, picker, footer, onChange, onRename, onArchive, on
             </div>
           )}
           {state.balanceCheck && <BalanceCheckNote check={state.balanceCheck} />}
+          {staleValue && (
+            <div className="mt-note" style={{ marginBottom: 14 }}>
+              The vehicle's value was last updated {date(staleValue.since)}
+              {staleValue.months > 0 && <> ({staleValue.months === 1 ? 'a month' : `${staleValue.months} months`} ago)</>}. Cars lose value
+              quickly, so equity may be off.{' '}
+              <button type="button" className="mt-btn link" onClick={() => setTab('equity')}>
+                Update the value
+              </button>
+            </div>
+          )}
           <SummaryCards summary={state.summary} />
           <div className="mt-gap" />
           <div className="mt-grid mt-two">

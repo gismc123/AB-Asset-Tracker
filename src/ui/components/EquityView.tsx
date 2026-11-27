@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ACCOUNT_VALUE_SOURCE, type AssetKind, type PeriodBasis, type PeriodBreakouts, type PeriodTotals, type ValueTrend } from '../../engine/index.js';
+import { ACCOUNT_VALUE_SOURCE, daysBetween, latestValue, type AssetKind, type PeriodBasis, type PeriodBreakouts, type PeriodTotals, type ValueTrend } from '../../engine/index.js';
 import type { AssetRecord, BudgetAccount, LoanClient, StateView } from '../api.js';
 import { centsToInput, date, parseDollars, percent } from '../format.js';
 import { ASSET_KIND_LABEL, LOAN_TYPE_INFO, VALUE_SOURCES } from '../loanTypes.js';
@@ -237,7 +237,7 @@ function EquityParts({ state, kind }: { state: StateView; kind: AssetKind }) {
 }
 
 function AssetValues({ state, client, onState, kind }: Props & { kind: AssetKind }) {
-  const [d, setD] = useState({ date: state.today, value: '', source: VALUE_SOURCES[kind][kind === 'home' ? 2 : 0]! });
+  const [d, setD] = useState({ date: state.today, value: '', source: VALUE_SOURCES[kind][kind === 'home' ? 2 : 0]!, mileage: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const asset = state.asset;
@@ -262,8 +262,11 @@ function AssetValues({ state, client, onState, kind }: Props & { kind: AssetKind
     if (!asset) return setError(`Save the ${noun} below first`);
     const cents = parseDollars(d.value);
     if (cents === null || cents < 0) return setError('Enter the value, like 410,000 (0 for a total loss)');
-    if (await run(() => client.addAssetValue(asset.id, { date: d.date, value: cents, source: d.source.trim() || 'Estimate' }))) {
-      setD((p) => ({ ...p, value: '' }));
+    const miles = d.mileage.trim() === '' ? null : Number(d.mileage.replace(/[,\s]/g, ''));
+    if (miles !== null && (!Number.isInteger(miles) || miles < 0 || miles > 2_000_000)) return setError('Enter the mileage in whole miles, like 42,100');
+    const value = { date: d.date, value: cents, source: d.source.trim() || 'Estimate', ...(kind === 'vehicle' ? { mileage: miles } : {}) };
+    if (await run(() => client.addAssetValue(asset.id, value))) {
+      setD((p) => ({ ...p, value: '', mileage: '' }));
     }
   };
 
@@ -286,7 +289,10 @@ function AssetValues({ state, client, onState, kind }: Props & { kind: AssetKind
                   {date(v.date)}
                   {i === 0 && state.assetValue?.active !== 'account' && <span className="mt-pill paid" style={{ marginLeft: 6 }}>In use</span>}
                 </td>
-                <td className="l muted">{v.source}</td>
+                <td className="l muted">
+                  {v.source}
+                  {typeof v.mileage === 'number' && <div className="mt-kpi-note">{v.mileage.toLocaleString('en-US')} mi</div>}
+                </td>
                 <td>
                   <Amt cents={v.value} whole />
                 </td>
@@ -300,6 +306,7 @@ function AssetValues({ state, client, onState, kind }: Props & { kind: AssetKind
           </tbody>
         </table>
       )}
+      {kind === 'vehicle' && <KbbLookup state={state} />}
       <form className="mt-inline-form" onSubmit={add}>
         <div className="mt-field">
           <label htmlFor="mt-hv-date">As of</label>
@@ -321,6 +328,12 @@ function AssetValues({ state, client, onState, kind }: Props & { kind: AssetKind
             ))}
           </datalist>
         </div>
+        {kind === 'vehicle' && (
+          <div className="mt-field">
+            <label htmlFor="mt-hv-mileage">Mileage (optional)</label>
+            <input id="mt-hv-mileage" className="mt-input" inputMode="numeric" placeholder="42,100" value={d.mileage} onChange={(ev) => setD({ ...d, mileage: ev.target.value })} />
+          </div>
+        )}
         <button type="submit" className="mt-btn" disabled={busy}>
           Add value
         </button>
@@ -337,6 +350,60 @@ function AssetValues({ state, client, onState, kind }: Props & { kind: AssetKind
       )}
     </div>
   );
+}
+
+export const KBB_URL = 'https://www.kbb.com/whats-my-car-worth/';
+
+/**
+ * A shortcut to Kelley Blue Book. KBB has no public API, so the tracker
+ * doesn't fetch anything: the link opens KBB in a new tab, and the value
+ * found there is added with the form below.
+ */
+function KbbLookup({ state }: { state: StateView }) {
+  const vin = state.details.fields.vin?.trim() || null;
+  const [copied, setCopied] = useState(false);
+  const lastMiles = [...(state.asset?.values ?? [])].reverse().find((v) => typeof v.mileage === 'number');
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(vin!);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* clipboard blocked: the VIN is on screen to copy by hand */
+    }
+  };
+  return (
+    <div className="mt-kbb">
+      <div className="mt-row" style={{ gap: 10, flexWrap: 'wrap' }}>
+        <a className="mt-btn" href={KBB_URL} target="_blank" rel="noopener noreferrer">
+          Check value on KBB ↗
+        </a>
+        {vin && (
+          <span className="mt-kpi-note" style={{ marginTop: 0 }}>
+            VIN <span className="mt-secret mt-mono">{vin}</span>{' '}
+            <button type="button" className="mt-btn link" onClick={() => void copy()}>
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+          </span>
+        )}
+      </div>
+      <p className="mt-kpi-note">
+        Opens Kelley Blue Book in a new tab. Enter the {vin ? 'VIN' : 'year, make and model (or the VIN)'} and today's mileage
+        {lastMiles ? <> (last recorded: {lastMiles.mileage!.toLocaleString('en-US')} mi on {date(lastMiles.date)})</> : null}, pick the
+        condition, and use the <b>Private Party</b> value. Then add it below with the mileage. The tracker doesn't contact KBB itself.
+      </p>
+    </div>
+  );
+}
+
+/** How long since the vehicle's value was last updated, when it's been a while. Null for other assets, linked accounts, or a recent value. */
+export function staleVehicleValue(state: StateView, days = 90): { since: string; months: number } | null {
+  const asset = state.asset;
+  if (!asset || asset.kind !== 'vehicle' || state.assetValue?.active === 'account') return null;
+  const since = latestValue(asset.values)?.date ?? asset.acquiredDate;
+  if (!since) return null;
+  const age = daysBetween(since, state.today);
+  return age >= days ? { since, months: Math.floor(age / 30.44) } : null;
 }
 
 /**

@@ -149,6 +149,15 @@ Equity uses the latest value you entered. Add one on the Vehicle screen from
 a pricing guide now and then. The *projected today* figure is only an
 estimate based on the yearly drop you set.
 
+**Can the tracker get my car's value from Kelley Blue Book?**
+Not automatically: KBB has no public API, and the tracker never contacts
+outside sites. On the vehicle's value screen, **Check value on KBB** opens
+KBB in a new tab, with your VIN ready to copy. Add the Private Party value
+it gives you, with the mileage. When the value is more than three months
+old, the Overview reminds you. If you already keep the value in an Actual
+account (updated by hand or by another tool), use *Use an Actual account's
+balance* instead.
+
 **Can a home equity loan and a mortgage share the same home?**
 Not yet. Each asset belongs to one loan, so combined equity across two
 loans on the same home isn't calculated. Track the second loan as a

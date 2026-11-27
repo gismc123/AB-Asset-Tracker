@@ -332,6 +332,13 @@ export const MIGRATIONS: Migration[] = [
       if (!columns(db, 'loan_settings').includes('balance_account_id')) db.exec(`ALTER TABLE loan_settings ADD COLUMN balance_account_id TEXT`);
     },
   },
+  {
+    version: 8,
+    description: 'Mileage a vehicle value was priced at: asset_values.mileage',
+    up(db) {
+      if (!columns(db, 'asset_values').includes('mileage')) db.exec(`ALTER TABLE asset_values ADD COLUMN mileage INTEGER CHECK (mileage IS NULL OR mileage >= 0)`);
+    },
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS.at(-1)!.version;

@@ -102,7 +102,8 @@ function Privacy() {
       </p>
       <h4>Links</h4>
       <p>
-        Links on this page, such as the release notes, open GitHub in a new tab. Nothing is sent to GitHub unless you click one.
+        Links such as the release notes here, or <i>Check value on KBB</i> on a vehicle's value screen, open the other site in a new
+        tab. Nothing is sent to those sites unless you click a link, and the tracker never contacts them itself.
       </p>
     </div>
   );
