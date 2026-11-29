@@ -1393,6 +1393,7 @@ export class TrackerService {
       value: amountField(b, 'value', { allowZero: true }),
       source: textField(b, 'source', 100) || 'Estimate',
       mileage: mileageField(b),
+      tradeInValue: b.tradeInValue === undefined || b.tradeInValue === null ? null : amountField(b, 'tradeInValue', { allowZero: true }),
     });
     return this.store.getAsset(assetId)!;
   }

@@ -147,7 +147,7 @@ export const styles = /* css */ `
 .mt-btn.small { padding: 4px 10px; font-size: 12px; }
 .mt-btn.link { border: 0; background: none; color: var(--link); padding: 4px 6px; }
 .mt-btn.danger { background: var(--bad); color: #fff; border-color: transparent; }
-.mt-kpi-value.neg { color: var(--bad); }
+.mt-kpi-value.neg, .mt-neg { color: var(--bad); }
 .mt-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .mt-spacer { flex: 1; }
 .mt-input, .mt-select { font: inherit; color: var(--input-text); background: var(--input); border: 1px solid var(--input-border); border-radius: 6px; padding: 7px 10px; width: 100%; }
@@ -194,6 +194,9 @@ export const styles = /* css */ `
 .mt-data tr.total td { font-weight: 700; border-top: 1px solid var(--border); }
 .mt-data td.muted, .mt-data .muted { color: var(--muted); }
 .mt-data .neg { color: var(--bad); }
+.mt-data.mt-values td { padding-left: 6px; padding-right: 6px; }
+.mt-data.mt-values td.l.muted { white-space: normal; }
+.mt-data.mt-values td:first-child { padding-left: 0; }
 .mt-data .good { color: var(--good); }
 .mt-kpi-value.good { color: var(--good); }
 .mt-scroll { overflow-x: auto; }

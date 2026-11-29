@@ -152,8 +152,9 @@ estimate based on the yearly drop you set.
 **Can the tracker get my car's value from Kelley Blue Book?**
 Not automatically: KBB has no public API, and the tracker never contacts
 outside sites. On the vehicle's value screen, **Check value on KBB** opens
-KBB in a new tab, with your VIN ready to copy. Add the Private Party value
-it gives you, with the mileage. When the value is more than three months
+KBB in a new tab, with your VIN ready to copy. Add the Private Party and
+Trade-in values it gives you, with the mileage. Equity uses the private-party
+value, and the Equity card also shows equity if you traded it in. When the value is more than three months
 old, the Overview reminds you. If you already keep the value in an Actual
 account (updated by hand or by another tool), use *Use an Actual account's
 balance* instead.
