@@ -232,3 +232,20 @@ numbers of a loan saved by v0.1.0; each new option is off until chosen.
 - **The loan state request retries a failed connection before reporting it, waiting at most 4 seconds.** The banner showed the last attempt's error however old it was, and loan screens without a linked account never ask Actual again, so an error from a few seconds before Actual started stayed until something else did. Requests arriving together share one try.
 - **The startup warm-up keeps trying for about 15 minutes** (5, 10, 15 seconds apart, up to a minute), then leaves retrying to requests.
 - **Old release notes live in `past-releases/`;** only the current version's notes stay at the root.
+
+
+## v0.2.4
+
+### Version, privacy and terms
+
+- **The version comes from `package.json` at build time** (an esbuild define in `scripts/build-ui.mjs`), so the footer always matches the image that is running, and bumping `package.json` is the only step at release time. The health endpoint doesn't report it, since it needs no login.
+- **Settings holds About, Privacy and Terms for the whole tracker, not one loan**, as a screen next to Backup in the loan tabs, and the footer opens it at the matching section.
+
+### Kelley Blue Book
+
+- **No automatic KBB lookups.** KBB has no public API; the only way to fetch a value is to scrape the price widget on its pages, which its terms don't allow, which breaks when KBB changes its pages, and which would break the promise that the tracker contacts nothing but Actual. A link that opens KBB in the user's own browser, plus a quick form, gives the same numbers.
+- **The trade-in value sits beside the value it was looked up with (`asset_values.trade_in_cents`, migration 9), and never drives equity.** KBB returns both at once, so one entry holds both. Equity uses the private-party value as before; the Equity card adds equity if traded in. The trade-in field shows only for Kelley Blue Book, since an appraisal or a dealer offer is one number.
+- **Mileage is optional on every vehicle value (`asset_values.mileage`, migration 8).** It records what the value was priced at, and the KBB panel shows the last one to start from.
+- **The reminder appears when a vehicle's value is 90 days old or more,** counting from the purchase date when no value has been entered, and only when the value isn't read from an Actual account. Homes change slowly and get no reminder.
+- **The value source is a list with *Other*,** instead of free text with hidden suggestions, so appraisals and dealer offers are easy to find. Older free-text sources are kept as they are.
+
