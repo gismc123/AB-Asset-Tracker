@@ -13,7 +13,10 @@ recalculating reconciled months; see
 v0.2.2 finds payments booked as deposits when reconciling; see
 [RELEASE_NOTES_v0.2.2.md](../past-releases/RELEASE_NOTES_v0.2.2.md).
 v0.2.3 fixes the sidebar while a loan is open and a stale connection error
-after a restart; see [RELEASE_NOTES_v0.2.3.md](../RELEASE_NOTES_v0.2.3.md).
+after a restart; see [RELEASE_NOTES_v0.2.3.md](../past-releases/RELEASE_NOTES_v0.2.3.md).
+v0.2.4 adds the version, privacy and terms in Settings, a Kelley Blue Book
+lookup, trade-in values and mileage, and a value-over-time chart; see
+[RELEASE_NOTES_v0.2.4.md](../RELEASE_NOTES_v0.2.4.md).
 
 Nothing here has a date. Order can change with feedback, and contributions
 are welcome on any item: open an issue first for the larger ones (see
