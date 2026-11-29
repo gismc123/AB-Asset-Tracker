@@ -284,14 +284,14 @@ export class Store {
 
   listAssetValues(assetId: number): StoredAssetValue[] {
     return this.db
-      .prepare(`SELECT id, date, value_cents AS value, source, mileage FROM asset_values WHERE asset_id = ? ORDER BY date, id`)
+      .prepare(`SELECT id, date, value_cents AS value, source, mileage, trade_in_cents AS tradeInValue FROM asset_values WHERE asset_id = ? ORDER BY date, id`)
       .all(assetId) as StoredAssetValue[];
   }
 
   addAssetValue(assetId: number, v: AssetValue): number {
     const result = this.db
-      .prepare(`INSERT INTO asset_values (asset_id, date, value_cents, source, mileage, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
-      .run(assetId, v.date, v.value, v.source, v.mileage ?? null, new Date().toISOString());
+      .prepare(`INSERT INTO asset_values (asset_id, date, value_cents, source, mileage, trade_in_cents, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .run(assetId, v.date, v.value, v.source, v.mileage ?? null, v.tradeInValue ?? null, new Date().toISOString());
     return Number(result.lastInsertRowid);
   }
 

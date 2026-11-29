@@ -993,8 +993,10 @@ changed.
 **Vehicle values from Kelley Blue Book.** On a vehicle's value screen,
 **Check value on KBB** opens Kelley Blue Book's *What's my car worth* page in
 a new tab, with the VIN from *Details* ready to copy. Look up the Private
-Party value there, then add it with **Kelley Blue Book** as the source and
-the odometer reading as the mileage. The tracker doesn't contact KBB itself,
+Party and Trade-in values there, then add them together with **Kelley Blue
+Book** as the source and the odometer reading as the mileage. Equity uses the
+private-party value; the Equity card also shows what equity would be if you
+traded the vehicle in. The tracker doesn't contact KBB itself,
 since KBB has no public API. When a vehicle's value is more than three months
 old, the Overview reminds you to update it.
 

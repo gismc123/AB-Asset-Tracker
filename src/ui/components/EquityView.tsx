@@ -40,6 +40,7 @@ export function EquityView({ state, client, onState }: Props) {
   const noun = ASSET_KIND_LABEL[kind].toLowerCase();
   const pmiActive = state.summary?.pmi.active ?? false;
   const projected = state.summary?.asset?.projectedValue ?? null;
+  const tradeIn = kind === 'vehicle' ? latestTradeIn(asset?.values ?? []) : null;
 
   return (
     <div>
@@ -83,6 +84,12 @@ export function EquityView({ state, client, onState }: Props) {
           <div className="mt-kpi-note">
             {e.equity < 0 ? `You owe more than the ${noun} is worth` : `${percent(e.equityPercent)} of the ${noun}'s value`}
           </div>
+          {tradeIn && (
+            <div className="mt-kpi-note">
+              If traded in: <span className={tradeIn.value - e.owed < 0 ? 'mt-neg' : undefined}><Amt cents={tradeIn.value - e.owed} whole /></span> (trade-in{' '}
+              <Amt cents={tradeIn.value} whole />, {date(tradeIn.date)})
+            </div>
+          )}
         </div>
         <div className="mt-card">
           <div className="mt-kpi-label">Loan-to-value</div>
@@ -185,7 +192,7 @@ function EquityParts({ state, kind }: { state: StateView; kind: AssetKind }) {
     {
       label: 'Value change',
       note: e.isEstimate
-        ? `Since purchase, per ${e.homeValueSource === ACCOUNT_VALUE_SOURCE ? 'your Actual account' : e.homeValueSource.toLowerCase()}`
+        ? `Since purchase, per ${e.homeValueSource === ACCOUNT_VALUE_SOURCE ? 'your Actual account' : sourcePhrase(e.homeValueSource)}`
         : 'Add a newer value to include it',
       value: e.parts.marketChange,
       always: !e.isEstimate,
@@ -237,7 +244,7 @@ function EquityParts({ state, kind }: { state: StateView; kind: AssetKind }) {
 }
 
 function AssetValues({ state, client, onState, kind }: Props & { kind: AssetKind }) {
-  const [d, setD] = useState({ date: state.today, value: '', source: VALUE_SOURCES[kind][kind === 'home' ? 2 : 0]!, mileage: '' });
+  const [d, setD] = useState({ date: state.today, value: '', source: VALUE_SOURCES[kind][kind === 'home' ? 2 : 0]!, mileage: '', tradeIn: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const asset = state.asset;
@@ -264,9 +271,12 @@ function AssetValues({ state, client, onState, kind }: Props & { kind: AssetKind
     if (cents === null || cents < 0) return setError('Enter the value, like 410,000 (0 for a total loss)');
     const miles = d.mileage.trim() === '' ? null : Number(d.mileage.replace(/[,\s]/g, ''));
     if (miles !== null && (!Number.isInteger(miles) || miles < 0 || miles > 2_000_000)) return setError('Enter the mileage in whole miles, like 42,100');
-    const value = { date: d.date, value: cents, source: d.source.trim() || 'Estimate', ...(kind === 'vehicle' ? { mileage: miles } : {}) };
+    const tradeIn = d.tradeIn.trim() === '' ? null : parseDollars(d.tradeIn);
+    if (tradeIn !== null && tradeIn < 0) return setError('Enter the trade-in value, like 26,800, or leave it empty');
+    if (d.tradeIn.trim() !== '' && tradeIn === null) return setError('Enter the trade-in value, like 26,800, or leave it empty');
+    const value = { date: d.date, value: cents, source: d.source.trim() || 'Estimate', ...(kind === 'vehicle' ? { mileage: miles, tradeInValue: tradeIn } : {}) };
     if (await run(() => client.addAssetValue(asset.id, value))) {
-      setD((p) => ({ ...p, value: '', mileage: '' }));
+      setD((p) => ({ ...p, value: '', mileage: '', tradeIn: '' }));
     }
   };
 
@@ -281,7 +291,7 @@ function AssetValues({ state, client, onState, kind }: Props & { kind: AssetKind
             : 'Equity uses the original value until you add a newer one. The newest value is used.'}
         </p>
       ) : (
-        <table className="mt-data" style={{ marginBottom: 12 }}>
+        <table className="mt-data mt-values" style={{ marginBottom: 12 }}>
           <tbody>
             {values.map((v, i) => (
               <tr key={v.id}>
@@ -295,6 +305,11 @@ function AssetValues({ state, client, onState, kind }: Props & { kind: AssetKind
                 </td>
                 <td>
                   <Amt cents={v.value} whole />
+                  {typeof v.tradeInValue === 'number' && (
+                    <div className="mt-kpi-note">
+                      trade-in <Amt cents={v.tradeInValue} whole />
+                    </div>
+                  )}
                 </td>
                 <td style={{ width: 1 }}>
                   <button type="button" className="mt-x" aria-label={`Remove the ${date(v.date)} value`} disabled={busy} onClick={() => run(() => client.deleteAssetValue(asset!.id, v.id))}>
@@ -313,7 +328,7 @@ function AssetValues({ state, client, onState, kind }: Props & { kind: AssetKind
           <input id="mt-hv-date" type="date" className="mt-input" value={d.date} onChange={(ev) => setD({ ...d, date: ev.target.value })} />
         </div>
         <div className="mt-field">
-          <label htmlFor="mt-hv-value">Value</label>
+          <label htmlFor="mt-hv-value">{kind === 'vehicle' ? 'Private party value' : 'Value'}</label>
           <div className="mt-prefix">
             <span>$</span>
             <input id="mt-hv-value" className="mt-input" inputMode="decimal" placeholder={kind === 'home' ? '410,000' : '24,000'} value={d.value} onChange={(ev) => setD({ ...d, value: ev.target.value })} />
@@ -328,6 +343,15 @@ function AssetValues({ state, client, onState, kind }: Props & { kind: AssetKind
             ))}
           </datalist>
         </div>
+        {kind === 'vehicle' && (
+          <div className="mt-field">
+            <label htmlFor="mt-hv-tradein">Trade-in value (optional)</label>
+            <div className="mt-prefix">
+              <span>$</span>
+              <input id="mt-hv-tradein" className="mt-input" inputMode="decimal" placeholder="21,500" value={d.tradeIn} onChange={(ev) => setD({ ...d, tradeIn: ev.target.value })} />
+            </div>
+          </div>
+        )}
         {kind === 'vehicle' && (
           <div className="mt-field">
             <label htmlFor="mt-hv-mileage">Mileage (optional)</label>
@@ -350,6 +374,18 @@ function AssetValues({ state, client, onState, kind }: Props & { kind: AssetKind
       )}
     </div>
   );
+}
+
+/** A source mid-sentence: "online estimate", but names like "Kelley Blue Book" keep their capitals. */
+function sourcePhrase(source: string): string {
+  return /[A-Z]/.test(source.slice(1)) ? source : source.toLowerCase();
+}
+
+/** The newest trade-in value entered, if any. */
+function latestTradeIn(values: readonly { date: string; tradeInValue?: number | null }[]): { value: number; date: string } | null {
+  let best: { value: number; date: string } | null = null;
+  for (const v of values) if (typeof v.tradeInValue === 'number' && (!best || v.date >= best.date)) best = { value: v.tradeInValue, date: v.date };
+  return best;
 }
 
 export const KBB_URL = 'https://www.kbb.com/whats-my-car-worth/';
@@ -390,7 +426,8 @@ function KbbLookup({ state }: { state: StateView }) {
       <p className="mt-kpi-note">
         Opens Kelley Blue Book in a new tab. Enter the {vin ? 'VIN' : 'year, make and model (or the VIN)'} and today's mileage
         {lastMiles ? <> (last recorded: {lastMiles.mileage!.toLocaleString('en-US')} mi on {date(lastMiles.date)})</> : null}, pick the
-        condition, and use the <b>Private Party</b> value. Then add it below with the mileage. The tracker doesn't contact KBB itself.
+        condition, and add the <b>Private Party</b> and <b>Trade-in</b> values below with the mileage. Equity uses the private-party value. The
+        tracker doesn't contact KBB itself.
       </p>
     </div>
   );
