@@ -5,6 +5,7 @@ import { centsToInput, date, parseDollars, percent } from '../format.js';
 import { ASSET_KIND_LABEL, LOAN_TYPE_INFO, VALUE_SOURCES } from '../loanTypes.js';
 import { Amt } from './Amt.js';
 import { TrendChart } from './TrendChart.js';
+import { ValueChart } from './ValueChart.js';
 
 interface Props {
   state: StateView;
@@ -113,6 +114,21 @@ export function EquityView({ state, client, onState }: Props) {
         <EquityParts state={state} kind={kind} />
         <AssetValues state={state} client={client} onState={onState} kind={kind} />
       </div>
+
+      {asset && (
+        <>
+          <div className="mt-gap" />
+          <div className="mt-card">
+            <h3>Value over time</h3>
+            <ValueChart
+              values={asset.values}
+              original={{ date: asset.acquiredDate, value: asset.originalValue }}
+              today={state.today}
+              tradeIn={kind === 'vehicle'}
+            />
+          </div>
+        </>
+      )}
 
       <div className="mt-gap" />
       <div className="mt-grid mt-two">
@@ -244,7 +260,9 @@ function EquityParts({ state, kind }: { state: StateView; kind: AssetKind }) {
 }
 
 function AssetValues({ state, client, onState, kind }: Props & { kind: AssetKind }) {
-  const [d, setD] = useState({ date: state.today, value: '', source: VALUE_SOURCES[kind][kind === 'home' ? 2 : 0]!, mileage: '', tradeIn: '' });
+  const [d, setD] = useState({ date: state.today, value: '', source: VALUE_SOURCES[kind][kind === 'home' ? 2 : 0]!, other: '', mileage: '', tradeIn: '' });
+  const isKbb = kind === 'vehicle' && d.source === KBB_SOURCE;
+  const sourceText = d.source === OTHER ? d.other.trim() : d.source;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const asset = state.asset;
@@ -267,6 +285,7 @@ function AssetValues({ state, client, onState, kind }: Props & { kind: AssetKind
   const add = async (ev: React.FormEvent) => {
     ev.preventDefault();
     if (!asset) return setError(`Save the ${noun} below first`);
+    if (!sourceText) return setError('Say where the value comes from, like "Credit union appraisal"');
     const cents = parseDollars(d.value);
     if (cents === null || cents < 0) return setError('Enter the value, like 410,000 (0 for a total loss)');
     const miles = d.mileage.trim() === '' ? null : Number(d.mileage.replace(/[,\s]/g, ''));
@@ -274,7 +293,7 @@ function AssetValues({ state, client, onState, kind }: Props & { kind: AssetKind
     const tradeIn = d.tradeIn.trim() === '' ? null : parseDollars(d.tradeIn);
     if (tradeIn !== null && tradeIn < 0) return setError('Enter the trade-in value, like 26,800, or leave it empty');
     if (d.tradeIn.trim() !== '' && tradeIn === null) return setError('Enter the trade-in value, like 26,800, or leave it empty');
-    const value = { date: d.date, value: cents, source: d.source.trim() || 'Estimate', ...(kind === 'vehicle' ? { mileage: miles, tradeInValue: tradeIn } : {}) };
+    const value = { date: d.date, value: cents, source: sourceText, ...(kind === 'vehicle' ? { mileage: miles, tradeInValue: isKbb ? tradeIn : null } : {}) };
     if (await run(() => client.addAssetValue(asset.id, value))) {
       setD((p) => ({ ...p, value: '', mileage: '', tradeIn: '' }));
     }
@@ -328,22 +347,29 @@ function AssetValues({ state, client, onState, kind }: Props & { kind: AssetKind
           <input id="mt-hv-date" type="date" className="mt-input" value={d.date} onChange={(ev) => setD({ ...d, date: ev.target.value })} />
         </div>
         <div className="mt-field">
-          <label htmlFor="mt-hv-value">{kind === 'vehicle' ? 'Private party value' : 'Value'}</label>
+          <label htmlFor="mt-hv-source">Source</label>
+          <select id="mt-hv-source" className="mt-input" value={d.source} onChange={(ev) => setD({ ...d, source: ev.target.value })}>
+            {[...VALUE_SOURCES[kind], OTHER].map((src) => (
+              <option key={src} value={src}>
+                {src === OTHER ? 'Other…' : src}
+              </option>
+            ))}
+          </select>
+        </div>
+        {d.source === OTHER && (
+          <div className="mt-field">
+            <label htmlFor="mt-hv-other">Describe the source</label>
+            <input id="mt-hv-other" className="mt-input" maxLength={100} placeholder="Credit union appraisal" value={d.other} onChange={(ev) => setD({ ...d, other: ev.target.value })} />
+          </div>
+        )}
+        <div className="mt-field">
+          <label htmlFor="mt-hv-value">{isKbb ? 'Private party value' : 'Value'}</label>
           <div className="mt-prefix">
             <span>$</span>
             <input id="mt-hv-value" className="mt-input" inputMode="decimal" placeholder={kind === 'home' ? '410,000' : '24,000'} value={d.value} onChange={(ev) => setD({ ...d, value: ev.target.value })} />
           </div>
         </div>
-        <div className="mt-field">
-          <label htmlFor="mt-hv-source">Source</label>
-          <input id="mt-hv-source" className="mt-input" list="mt-hv-sources" value={d.source} onChange={(ev) => setD({ ...d, source: ev.target.value })} />
-          <datalist id="mt-hv-sources">
-            {VALUE_SOURCES[kind].map((s) => (
-              <option key={s} value={s} />
-            ))}
-          </datalist>
-        </div>
-        {kind === 'vehicle' && (
+        {isKbb && (
           <div className="mt-field">
             <label htmlFor="mt-hv-tradein">Trade-in value (optional)</label>
             <div className="mt-prefix">
@@ -388,6 +414,10 @@ function latestTradeIn(values: readonly { date: string; tradeInValue?: number | 
   return best;
 }
 
+const KBB_SOURCE = 'Kelley Blue Book';
+/** The source list's last choice: type your own. */
+const OTHER = '__other__';
+
 export const KBB_URL = 'https://www.kbb.com/whats-my-car-worth/';
 
 /**
@@ -426,7 +456,7 @@ function KbbLookup({ state }: { state: StateView }) {
       <p className="mt-kpi-note">
         Opens Kelley Blue Book in a new tab. Enter the {vin ? 'VIN' : 'year, make and model (or the VIN)'} and today's mileage
         {lastMiles ? <> (last recorded: {lastMiles.mileage!.toLocaleString('en-US')} mi on {date(lastMiles.date)})</> : null}, pick the
-        condition, and add the <b>Private Party</b> and <b>Trade-in</b> values below with the mileage. Equity uses the private-party value. The
+        condition, and add the <b>Private Party</b> and <b>Trade-in</b> values below (source: Kelley Blue Book) with the mileage. Equity uses the private-party value. The
         tracker doesn't contact KBB itself.
       </p>
     </div>
