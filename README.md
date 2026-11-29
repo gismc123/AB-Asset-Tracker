@@ -990,6 +990,14 @@ changed.
 
 </details>
 
+**Vehicle values from Kelley Blue Book.** On a vehicle's value screen,
+**Check value on KBB** opens Kelley Blue Book's *What's my car worth* page in
+a new tab, with the VIN from *Details* ready to copy. Look up the Private
+Party value there, then add it with **Kelley Blue Book** as the source and
+the odometer reading as the mileage. The tracker doesn't contact KBB itself,
+since KBB has no public API. When a vehicle's value is more than three months
+old, the Overview reminds you to update it.
+
 **Projected value.** An asset can also have a yearly trend: a drop for
 vehicles (15% a year is offered as a starting point) or a rise for a home.
 The projection is only an estimate. It shapes the equity chart (starting

@@ -58,7 +58,8 @@ describe('migrating a single-loan database', () => {
       const { homeValues, ...oldState } = golden(`${name}.state`);
       const state = service.state();
       expect(state).toMatchObject(oldState);
-      expect(state.asset!.values).toEqual(homeValues);
+      expect(state.asset!.values).toMatchObject(homeValues);
+      expect(state.asset!.values.every((v) => v.mileage === null)).toBe(true);
       expect(service.summary()).toMatchObject(golden(`${name}.summary`));
 
       expect(store.listLoans()).toMatchObject([{ id: 1, nickname: 'Mortgage', type: 'mortgage', archived: false }]);

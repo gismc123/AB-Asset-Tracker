@@ -275,6 +275,11 @@ textarea.mt-input { min-height: 90px; resize: vertical; font: inherit; }
   filter: blur(5px);
 }
 .mt-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.mt-kbb { border: 1px dashed var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+.mt-kbb p { margin: 8px 0 0; }
+.mt-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+a.mt-btn { text-decoration: none; display: inline-flex; align-items: center; }
+
 /* settings and footer */
 .mt-link { color: var(--link); text-decoration: none; }
 .mt-link:hover { text-decoration: underline; }

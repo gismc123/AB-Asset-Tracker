@@ -270,6 +270,16 @@ describe('equity, periods and escrow in state', () => {
     await expectHttp(() => tracker.addAssetValue(999, { date: '2025-06-01', value: 1 }), 404);
   });
 
+  it('keeps the mileage a value was priced at, and checks it', async () => {
+    const id = service.state().asset!.id;
+    tracker.addAssetValue(id, { date: '2025-06-01', value: 2_400_000, source: 'Kelley Blue Book', mileage: 42_100 });
+    tracker.addAssetValue(id, { date: '2025-07-01', value: 2_350_000, source: 'Dealer offer' });
+    expect(service.state().asset!.values.map((v) => v.mileage)).toEqual([42_100, null]);
+    await expectHttp(() => tracker.addAssetValue(id, { date: '2025-06-01', value: 1, mileage: -1 }), 400);
+    await expectHttp(() => tracker.addAssetValue(id, { date: '2025-06-01', value: 1, mileage: 10.5 }), 400);
+    await expectHttp(() => tracker.addAssetValue(id, { date: '2025-06-01', value: 1, mileage: '42,100' }), 400);
+  });
+
   it('accepts a value of zero, for an asset that is a total loss', () => {
     const id = service.state().asset!.id;
     tracker.addAssetValue(id, { date: '2025-06-01', value: 0, source: 'Total loss' });
