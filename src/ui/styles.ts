@@ -136,6 +136,13 @@ export const styles = /* css */ `
 .mt-chart .cross { stroke: var(--text); stroke-width: 1; opacity: 0.35; }
 .mt-chart .dot { fill: var(--s-principal); stroke: var(--card); stroke-width: 2; }
 .mt-chart-wrap { position: relative; }
+.mt-chart .line.trade { stroke: var(--s-interest); }
+.mt-chart .dot.trade { fill: var(--s-interest); }
+.mt-tip b.mt-tip-trade { color: var(--s-interest); font-size: 12px; }
+.mt-key { display: inline-flex; align-items: center; gap: 6px; }
+.mt-key .sw { display: inline-block; width: 14px; height: 3px; border-radius: 2px; background: var(--s-principal); }
+.mt-key .sw.trade { background: var(--s-interest); }
+.mt-key .sw.today { width: 1px; height: 12px; background: var(--text); opacity: 0.5; }
 .mt-tip { position: absolute; pointer-events: none; background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow); border-radius: 8px; padding: 8px 10px; font-size: 12px; white-space: nowrap; transform: translate(-50%, -110%); }
 .mt-tip b { display: block; font-size: 13px; }
 

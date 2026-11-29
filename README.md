@@ -1000,6 +1000,16 @@ traded the vehicle in. The tracker doesn't contact KBB itself,
 since KBB has no public API. When a vehicle's value is more than three months
 old, the Overview reminds you to update it.
 
+**Other sources.** Pick the value's source from the list: for a vehicle,
+Kelley Blue Book, a dealership appraisal, a private appraisal, a dealer
+offer or an online estimate; choose *Other* to type your own. The trade-in
+field appears only for Kelley Blue Book. Whatever the source, the newest
+value is the one equity uses.
+
+**Value over time.** Below the value card, a chart shows every value you've
+recorded from the purchase price on, and for vehicles a second line for the
+trade-in values. Hover a point to see its date, source and mileage.
+
 **Projected value.** An asset can also have a yearly trend: a drop for
 vehicles (15% a year is offered as a starting point) or a rise for a home.
 The projection is only an estimate. It shapes the equity chart (starting
