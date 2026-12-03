@@ -22,4 +22,6 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3100)+'/asset-tracker-api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
 # Docker creates a missing ./data bind mount owned by root, so take ownership
 # of it first, then drop to the unprivileged "node" user for the actual service.
-CMD ["sh", "-c", "chown node:node /data 2>/dev/null; exec setpriv --reuid=node --regid=node --init-groups node dist/server/index.js"]
+# The folder holds loan data and a downloaded copy of the budget, so it and
+# every file the service writes there are readable by that user only.
+CMD ["sh", "-c", "chown node:node /data 2>/dev/null; chmod 700 /data 2>/dev/null; umask 077; exec setpriv --reuid=node --regid=node --init-groups node dist/server/index.js"]

@@ -33,6 +33,8 @@ map $http_x_forwarded_proto $forwarded_proto {
 server {
   ${LISTEN}
   server_name _;
+  # Don't advertise the nginx version in headers and error pages.
+  server_tokens off;
 
   # Budget uploads (sync files) can be large.
   client_max_body_size 200m;

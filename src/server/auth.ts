@@ -12,6 +12,8 @@ export function actualTokenValidator(serverURL: string, fetchImpl: typeof fetch 
   const cache = new Map<string, number>();
   return async (token) => {
     const now = Date.now();
+    // Drop expired sessions so old tokens don't pile up in memory.
+    for (const [t, exp] of cache) if (exp <= now) cache.delete(t);
     const until = cache.get(token);
     if (until && until > now) return true;
     try {
