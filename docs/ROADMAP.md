@@ -16,7 +16,9 @@ v0.2.3 fixes the sidebar while a loan is open and a stale connection error
 after a restart; see [RELEASE_NOTES_v0.2.3.md](../past-releases/RELEASE_NOTES_v0.2.3.md).
 v0.2.4 adds the version, privacy and terms in Settings, a Kelley Blue Book
 lookup, trade-in values and mileage, and a value-over-time chart; see
-[RELEASE_NOTES_v0.2.4.md](../RELEASE_NOTES_v0.2.4.md).
+[RELEASE_NOTES_v0.2.4.md](../past-releases/RELEASE_NOTES_v0.2.4.md).
+v0.2.5 keeps the tracker's data private to its owner on the host and
+hardens the proxy; see [RELEASE_NOTES_v0.2.5.md](../RELEASE_NOTES_v0.2.5.md).
 
 Nothing here has a date. Order can change with feedback, and contributions
 are welcome on any item: open an issue first for the larger ones (see

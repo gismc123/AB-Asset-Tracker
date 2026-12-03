@@ -249,3 +249,12 @@ numbers of a loan saved by v0.1.0; each new option is off until chosen.
 - **The reminder appears when a vehicle's value is 90 days old or more,** counting from the purchase date when no value has been entered, and only when the value isn't read from an Actual account. Homes change slowly and get no reminder.
 - **The value source is a list with *Other*,** instead of free text with hidden suggestions, so appraisals and dealer offers are easy to find. Older free-text sources are kept as they are.
 
+
+## v0.2.5
+
+### Security hardening
+
+- **The backend makes `/data` owner-only (`chmod 700`) at start and runs with `umask 077`.** The folder holds the loans, the pre-upgrade copies and `@actual-app/api`'s downloaded budget with its own periodic backups, and Docker's default umask left them readable by every account on the host. The container's `node` user is uid 1000, usually the host owner, so nothing changes for them. Files from earlier versions keep their modes; the private folder already blocks access to them, and the release notes give the `chmod` to tighten them.
+- **The proxy sets `server_tokens off`.**
+- **The login cache drops expired entries on each check** instead of keeping every token it ever accepted until a restart. The five-minute lifetime is unchanged: shorter would ask Actual on most clicks, and Actual doesn't revoke a session on sign-out anyway.
+- **The deprecated `?token=` form of the summary token stays for now,** so existing dashboards keep working. It is off unless `SUMMARY_TOKEN` is set.
