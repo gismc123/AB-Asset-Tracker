@@ -258,3 +258,20 @@ numbers of a loan saved by v0.1.0; each new option is off until chosen.
 - **The proxy sets `server_tokens off`.**
 - **The login cache drops expired entries on each check** instead of keeping every token it ever accepted until a restart. The five-minute lifetime is unchanged: shorter would ask Actual on most clicks, and Actual doesn't revoke a session on sign-out anyway.
 - **The deprecated `?token=` form of the summary token stays for now,** so existing dashboards keep working. It is off unless `SUMMARY_TOKEN` is set.
+
+
+## Email report (unreleased)
+
+Built from the separate `actual-budget-email-report` project, which ran as
+its own container configured through `.env`.
+
+- **Settings live in the tracker's database and are edited in Settings (you).** Nothing about email goes in `.env`, so changing a recipient or the schedule needs no restart. Migration 10 adds `email_report` (one row).
+- **The SMTP password has a table of its own (`email_secret`) that backups leave out and restores leave alone.** A backup file is downloaded and kept anywhere; a mail password in it would be the one secret in the file that works outside the tracker. The API takes the password but never returns it, only whether one is saved. It is stored as plain text, like `.env`, protected by the owner-only `data/` folder: encrypting it would need a key stored right beside it.
+- **The email report is the tracker's only outside connection besides Actual, and it is opt-in.** Until a mail server is entered and something is sent, the tracker contacts nothing but Actual, as before. The Privacy page and FAQ say what is sent and to whom.
+- **Days of the week and a time instead of a cron line.** Checkboxes are easier than `0 9 * * 2,4,6`, and that covers what the old project's default did. The schedule runs in the tracker's `TZ`. A timer re-checks at least hourly; each send is claimed in the database first (`last_slot`), so a restart can't send it twice. A send missed while the tracker was down goes out if it starts again within 15 minutes; changing the settings never sends at once.
+- **Reading stays read-only.** Two read methods were added to `BudgetSource`: every transaction line in a date range, and a budget month's totals.
+- **Net worth counts every open Actual account, plus the tracker's loans and assets that no open Actual account already holds.** The old project's "net worth" was only on-budget cash. A loan with a cross-check account, or an asset valued from an account, is already in that account's balance.
+- **Budget verdict by pace.** "Ahead of pace" when the share of the budget spent runs more than 10 points ahead of the share of the month gone, instead of fixed 75% and 100% thresholds that say "on track" on the 3rd with 74% spent.
+- **Watched categories are picked from the budget's list and stored by id,** instead of typed names that had to match exactly. A category removed from Actual is reported in the email.
+- **Everything from Actual is HTML-escaped in the email.** Payee names come from bank imports.
+- **nodemailer 10**, the current major version; 8 has open advisories. Its file and URL access is turned off, since every message is built in the tracker.

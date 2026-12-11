@@ -1,5 +1,14 @@
 import type { ISODate, LoanSetup } from '../engine/index.js';
-import { SourceUnavailable, type BudgetAccount, type BudgetSource, type BudgetTransaction, type CategoryGroup, type SourceStatus } from './actual.js';
+import {
+  SourceUnavailable,
+  type ActivityLine,
+  type BudgetAccount,
+  type BudgetMonth,
+  type BudgetSource,
+  type BudgetTransaction,
+  type CategoryGroup,
+  type SourceStatus,
+} from './actual.js';
 
 /** Made-up sample loan used across the backend tests. Not real numbers. */
 export const SAMPLE_SETUP: LoanSetup = {
@@ -63,6 +72,10 @@ export class FakeSource implements BudgetSource {
   down = false;
   /** How many times balances were read, to check nothing is read without a link. */
   balanceReads = 0;
+  /** Transaction lines for the email report. */
+  activity: ActivityLine[] = [];
+  /** Budget months for the email report, by `YYYY-MM`. A missing month fails like Actual would. */
+  budgetMonths: Record<string, Omit<BudgetMonth, 'month'>> = {};
 
   status(): SourceStatus {
     return { connected: true, lastSync: '2025-01-01T00:00:00.000Z', error: null };
@@ -101,6 +114,17 @@ export class FakeSource implements BudgetSource {
     this.balanceReads++;
     const account = this.accounts.find((a) => a.id === accountId);
     return (account?.entries ?? []).filter((e) => e.date <= asOf).reduce((sum, e) => sum + e.amount, 0);
+  }
+
+  async getActivity(start: ISODate, end: ISODate): Promise<ActivityLine[]> {
+    if (this.down) throw new SourceUnavailable('Could not load the budget from Actual: network-failure');
+    return this.activity.filter((l) => l.date >= start && l.date <= end);
+  }
+
+  async getBudgetMonth(month: string): Promise<BudgetMonth> {
+    const m = this.budgetMonths[month];
+    if (!m) throw new Error(`No budget for ${month}`);
+    return { month, ...m };
   }
 
   /** An account whose balance is the sum of `entries`. */

@@ -3,8 +3,11 @@ import type { BudgetAccount, CategoryGroup } from '../server/actual.js';
 import type { Backup, RestoreResult } from '../server/backup.js';
 import type { AssetInput, AssetRecord, LoanDetails, LoanRecord, LoanType } from '../server/db.js';
 import type { BankPreview, Candidate, LoanListItem, MatchResult, StateView } from '../server/service.js';
+import type { EmailSettings, EmailStatus, SmtpSecurity } from '../server/email/settings.js';
+import type { RenderedReport } from '../server/email/service.js';
 import type { Resolution } from '../engine/index.js';
 
+export type { EmailSettings, EmailStatus, SmtpSecurity, RenderedReport };
 export type { StateView, BankPreview, Candidate, MatchResult, CategoryGroup, BudgetAccount, LoanDetails, LoanListItem, LoanRecord, LoanType, AssetRecord, Backup, RestoreResult };
 
 export class ApiError extends Error {
@@ -134,7 +137,22 @@ export interface TrackerClient {
   backup(): Promise<Backup>;
   /** Replace everything in the tracker with a backup. */
   restore(backup: unknown): Promise<RestoreResult>;
+  /** The budget's expense categories, for picking watched categories. */
+  categories(): Promise<CategoryGroup[]>;
+  /** Email report settings, last run and next scheduled send. */
+  email(): Promise<EmailStatus>;
+  saveEmail(input: EmailSettingsInput): Promise<EmailStatus>;
+  /** The report as it would be emailed now. Sends nothing. */
+  previewEmail(): Promise<RenderedReport>;
+  testEmail(): Promise<{ to: string[] }>;
+  sendEmail(): Promise<{ to: string[] }>;
 }
+
+/**
+ * Email settings as the form sends them. `smtp.password` left out keeps the
+ * saved one; an empty string removes it.
+ */
+export type EmailSettingsInput = Omit<EmailSettings, 'smtp'> & { smtp: Omit<EmailSettings['smtp'], 'passwordSet'> & { password?: string } };
 
 export function createClient(base = '/asset-tracker-api', getToken: () => Promise<string | null> = readActualToken): TrackerClient {
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -224,5 +242,11 @@ export function createClient(base = '/asset-tracker-api', getToken: () => Promis
     loan,
     backup: () => call('GET', '/backup'),
     restore: (backup) => call('POST', '/restore?confirm=replace', backup),
+    categories: () => call('GET', '/categories'),
+    email: () => call('GET', '/email'),
+    saveEmail: (input) => call('PUT', '/email', input),
+    previewEmail: () => call('GET', '/email/preview'),
+    testEmail: () => call('POST', '/email/test'),
+    sendEmail: () => call('POST', '/email/send'),
   };
 }

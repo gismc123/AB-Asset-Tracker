@@ -4,6 +4,10 @@ import { createApp } from './app.js';
 import { actualTokenValidator } from './auth.js';
 import { ConfigError, loadConfig } from './config.js';
 import { databaseFile, Store } from './db.js';
+import { smtpMailer } from './email/mailer.js';
+import { gatherReport } from './email/report.js';
+import { EmailService } from './email/service.js';
+import { EmailStore } from './email/settings.js';
 import { TrackerService } from './service.js';
 
 /** Tries at 5, 10, 15... seconds apart, at most a minute: about 15 minutes in all. */
@@ -29,12 +33,28 @@ function main() {
   });
   const source = new ActualApiSource({ ...config.actual, dataDir: config.dataDir });
   const service = new TrackerService(store, source, () => todayISO());
+  const email = new EmailService({
+    store: new EmailStore(store.db),
+    mailer: smtpMailer,
+    gather: (s) =>
+      gatherReport({
+        source,
+        holdings: () => service.holdings(),
+        today: todayISO(),
+        greetingName: s.greetingName,
+        budgetUrl: s.budgetUrl,
+        watchedCategories: s.watchedCategories,
+      }),
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  });
   const app = createApp({
     service,
     validateToken: actualTokenValidator(config.actual.serverURL),
     uiDir: config.uiDir,
     summaryToken: config.summaryToken,
+    email,
   });
+  email.scheduler.start();
 
   const server = app.listen(config.port, () => {
     console.log(`[asset-tracker] listening on :${config.port}, Actual at ${config.actual.serverURL} (read-only)`);
@@ -60,6 +80,7 @@ function main() {
 
   const stop = async () => {
     clearTimeout(warmUpTimer);
+    email.scheduler.stop();
     server.close();
     await source.close().catch(() => undefined);
     store.close();

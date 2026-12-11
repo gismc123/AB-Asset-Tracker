@@ -39,16 +39,26 @@ const JSON_COLUMNS: [table: string, column: string][] = [
   ['loan_setup', 'setup'],
   ['loan_details', 'details'],
   ['months', 'locked'],
+  ['email_report', 'recipients'],
+  ['email_report', 'days'],
+  ['email_report', 'watched_categories'],
 ];
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const quote = (name: string) => `"${name.replace(/"/g, '""')}"`;
 
-/** Every table holding the user's data, i.e. all but SQLite's own and the migration log. */
+/**
+ * Tables that never go into a backup file, and that a restore leaves as they
+ * are. The SMTP password stays on the server: a backup is a file people
+ * download and keep anywhere.
+ */
+export const NOT_BACKED_UP = ['email_secret'];
+
+/** Every table holding the user's data, i.e. all but SQLite's own, the migration log and the secrets. */
 function dataTables(db: Database.Database): string[] {
   return (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`).all() as { name: string }[])
     .map((t) => t.name)
-    .filter((name) => name !== 'schema_version' && !name.startsWith('sqlite_'));
+    .filter((name) => name !== 'schema_version' && !name.startsWith('sqlite_') && !NOT_BACKED_UP.includes(name));
 }
 
 const columnsOf = (db: Database.Database, table: string) =>

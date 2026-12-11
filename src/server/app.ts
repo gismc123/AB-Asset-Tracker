@@ -7,6 +7,7 @@ import { backupFileName } from './backup.js';
 import type { LoanSummary } from '../engine/index.js';
 import type { LoanRecord } from './db.js';
 import type { TokenValidator } from './auth.js';
+import type { EmailService } from './email/service.js';
 import { HttpError, type TrackerService } from './service.js';
 
 export interface AppDeps {
@@ -16,6 +17,8 @@ export interface AppDeps {
   uiDir: string;
   /** Token for the read-only summary endpoint. Undefined = endpoint disabled. */
   summaryToken: string | undefined;
+  /** The scheduled email report. Left out in tests that don't need it. */
+  email?: EmailService;
 }
 
 /** Mount points shared with the proxy config. */
@@ -262,6 +265,30 @@ export function createApp(deps: AppDeps) {
   });
   api.post('/restore', express.json({ limit: '50mb' }), (req, res) => {
     res.json(service.restore(req.body, req.query.confirm));
+  });
+
+  // --- email report ---------------------------------------------------------------------
+  // Settings, preview and sending. The SMTP password goes in but never comes back out.
+  const email = () => {
+    if (!deps.email) throw new HttpError(404, 'The email report is not available');
+    return deps.email;
+  };
+  api.get('/email', (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json(email().status());
+  });
+  api.put('/email', (req, res) => {
+    res.json(email().save(req.body));
+  });
+  api.get('/email/preview', async (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json(await email().preview());
+  });
+  api.post('/email/test', async (_req, res) => {
+    res.json(await email().sendTest());
+  });
+  api.post('/email/send', async (_req, res) => {
+    res.json(await email().sendNow());
   });
 
   app.use(API_PREFIX, api);

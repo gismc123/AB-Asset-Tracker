@@ -42,6 +42,7 @@ planned.
 ```
 src/engine/      Amortization, interest, fees, extra payments, skips, PMI, reconciliation, equity, assets, escrow, period totals, what-if, effective rate, lender's table (pure, tested)
 src/server/      Backend: config, read-only Actual adapter, SQLite store and migrations, services, HTTP API
+src/server/email/ Email report: settings, report numbers (pure), HTML and text, schedule, SMTP sending
 src/ui/          Loan screens (React), sidebar list, API client, styles, preview
 src/inject/      The one script the proxy injects into Actual's page
 proxy/           nginx image: TLS, pass-through, one-line injection

@@ -1,20 +1,24 @@
+import type { TrackerClient } from '../api.js';
 import { RELEASE_URL, REPO_URL, VERSION } from '../version.js';
+import { EmailReportView } from './EmailReportView.js';
 
-export type SettingsSection = 'about' | 'privacy' | 'terms';
+export type SettingsSection = 'email' | 'about' | 'privacy' | 'terms';
 
 const SECTIONS: { id: SettingsSection; label: string }[] = [
+  { id: 'email', label: 'Email report' },
   { id: 'about', label: 'About' },
   { id: 'privacy', label: 'Privacy' },
   { id: 'terms', label: 'Terms of use' },
 ];
 
 interface Props {
+  client: TrackerClient;
   section: SettingsSection;
   onSection(section: SettingsSection): void;
 }
 
-/** Version, privacy and terms for the whole tracker (not one loan). */
-export function SettingsView({ section, onSection }: Props) {
+/** Settings for the whole tracker (not one loan): the email report, version, privacy and terms. */
+export function SettingsView({ client, section, onSection }: Props) {
   return (
     <>
       <div className="mt-tabs mt-screen-tabs" role="tablist" aria-label="Settings sections">
@@ -24,6 +28,7 @@ export function SettingsView({ section, onSection }: Props) {
           </button>
         ))}
       </div>
+      {section === 'email' && <EmailReportView client={client} />}
       {section === 'about' && <About />}
       {section === 'privacy' && <Privacy />}
       {section === 'terms' && <Terms />}
@@ -79,8 +84,8 @@ function Privacy() {
     <div className="mt-card mt-prose">
       <h3>Privacy</h3>
       <p>
-        AB Asset Tracker runs entirely on your own server. There is no account to create, no analytics, no tracking and no advertising,
-        and the tracker makes no connections to anyone but your own Actual server.
+        AB Asset Tracker runs entirely on your own server. There is no account to create, no analytics, no tracking and no advertising.
+        The tracker connects to your own Actual server, and to the mail server you enter only if you set up the email report.
       </p>
       <h4>What it stores, and where</h4>
       <ul>
@@ -94,7 +99,18 @@ function Privacy() {
         </li>
         <li>This browser remembers which loan you looked at last, so it opens there next time. Nothing else is kept in the browser.</li>
         <li>Backup files are made only when you ask for one, and are saved where you choose.</li>
+        <li>
+          If you set up the email report, its settings and the mail server password are kept in the same SQLite file. The password is
+          never sent back to the browser and is left out of backup files.
+        </li>
       </ul>
+      <h4>The email report</h4>
+      <p>
+        When you turn it on or press Send, the report (account balances, loans, assets, net worth, budget and spending totals, and the
+        names of your accounts, payees and watched categories) is sent through the mail server you entered to the recipients you
+        listed. Once it leaves your server it is handled by your email provider and the recipients' providers, like any other email.
+        The tracker sends nothing else and never emails anyone you haven't listed.
+      </p>
       <h4>Who can see it</h4>
       <p>
         Anyone who can log in to your Actual server through the tracker can see every loan. Each request is checked against Actual's own
@@ -151,7 +167,7 @@ export function Footer({ onOpen }: { onOpen(section: SettingsSection): void }) {
         </External>
       </span>
       <nav aria-label="About the tracker" className="mt-footer-links">
-        <button type="button" className="mt-btn link" onClick={() => onOpen('about')}>
+        <button type="button" className="mt-btn link" onClick={() => onOpen('email')}>
           Settings
         </button>
         <button type="button" className="mt-btn link" onClick={() => onOpen('privacy')}>

@@ -16,6 +16,10 @@ export interface BudgetSource {
   getAccounts(): Promise<BudgetAccount[]>;
   /** An account's balance in cents (Actual's sign: assets positive, debts negative), counting transactions dated up to `asOf`. */
   getAccountBalance(accountId: string, asOf: ISODate): Promise<Cents>;
+  /** Every transaction line (split parts instead of their parent) in every account between two dates. For the email report. */
+  getActivity(start: ISODate, end: ISODate): Promise<ActivityLine[]>;
+  /** One month of the budget (`YYYY-MM`): what was budgeted and spent, in cents. For the email report. */
+  getBudgetMonth(month: string): Promise<BudgetMonth>;
   status(): SourceStatus;
   /**
    * When the last try to reach Actual failed, try again so `status()` says how
@@ -49,6 +53,28 @@ export interface BudgetTransaction {
   isSplitPart: boolean;
 }
 
+/** One transaction line, as the email report needs it. */
+export interface ActivityLine {
+  accountId: string;
+  date: ISODate;
+  /** Actual's signed amount in cents: money out is negative. */
+  amount: Cents;
+  categoryId: string | null;
+  /** The category is in an income group. */
+  income: boolean;
+  /** A transfer to or from another account in the budget. */
+  transfer: boolean;
+  payee: string | null;
+}
+
+export interface BudgetMonth {
+  month: string;
+  /** Budgeted across expense categories, in cents. */
+  budgeted: Cents;
+  /** Spent across expense categories, as a positive number of cents (refunds lower it). */
+  spent: Cents;
+}
+
 export interface SourceStatus {
   connected: boolean;
   lastSync: string | null;
@@ -72,6 +98,7 @@ interface RawTxn {
   category?: string | null;
   notes?: string | null;
   account?: string | null;
+  transfer_id?: string | null;
   tombstone?: boolean;
   subtransactions?: RawTxn[];
 }
@@ -234,6 +261,50 @@ export class ActualApiSource implements BudgetSource {
       // wrapper. A split's parent carries the total of its lines.
       const txns = (await api.getTransactions(accountId, EARLIEST, asOf)) as unknown as RawTxn[];
       return txns.reduce((sum, t) => (t.tombstone ? sum : sum + t.amount), 0);
+    });
+  }
+
+  getActivity(start: ISODate, end: ISODate): Promise<ActivityLine[]> {
+    return this.serialized(async () => {
+      const api = await this.connected();
+      const [accounts, payees, groups] = await Promise.all([
+        api.getAccounts(),
+        api.getPayees(),
+        api.getCategoryGroups() as unknown as Promise<{ is_income?: boolean; categories?: { id: string }[] }[]>,
+      ]);
+      const payeeName = new Map(payees.map((p) => [p.id, p.name]));
+      const incomeIds = new Set(groups.filter((g) => g.is_income).flatMap((g) => (g.categories ?? []).map((c) => c.id)));
+      const out: ActivityLine[] = [];
+      for (const account of accounts) {
+        const txns = (await api.getTransactions(account.id, start, end)) as unknown as RawTxn[];
+        for (const t of txns) {
+          if (t.tombstone) continue;
+          const lines = t.subtransactions?.length ? t.subtransactions : [t];
+          for (const line of lines) {
+            if (line.tombstone) continue;
+            const categoryId = line.category ?? null;
+            out.push({
+              accountId: account.id,
+              date: t.date,
+              amount: line.amount,
+              categoryId,
+              income: categoryId !== null && incomeIds.has(categoryId),
+              transfer: !!(line.transfer_id ?? t.transfer_id),
+              payee: payeeName.get(line.payee ?? t.payee ?? '') ?? null,
+            });
+          }
+        }
+      }
+      return out.sort((a, b) => a.date.localeCompare(b.date));
+    });
+  }
+
+  getBudgetMonth(month: string): Promise<BudgetMonth> {
+    return this.serialized(async () => {
+      const api = await this.connected();
+      const m = await api.getBudgetMonth(month);
+      // Actual reports spending as a negative number.
+      return { month, budgeted: m.totalBudgeted ?? 0, spent: -(m.totalSpent ?? 0) };
     });
   }
 

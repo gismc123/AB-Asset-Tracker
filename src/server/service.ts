@@ -1,6 +1,7 @@
 import {
   addDays,
   addYears,
+  currentValue,
   analyzeEquity,
   checkBalance,
   dueDateFor,
@@ -78,6 +79,7 @@ import {
   type StoredBankRow,
   type StoredExtraPayment,
 } from './db.js';
+import type { Holdings } from './email/report.js';
 import { assetWithLinkedValue, LinkedAccounts } from './linked.js';
 
 export class HttpError extends Error {
@@ -1436,6 +1438,47 @@ export class TrackerService {
         const summary = this.service(loan).summary();
         return summary ? [{ loan, summary }] : [];
       });
+  }
+
+  /**
+   * Active loans and assets for the email report, each with the Actual
+   * account it is linked to (if any), so net worth counts it once. An
+   * asset whose loan is archived is left out with the loan.
+   */
+  async holdings(): Promise<Holdings> {
+    await this.refreshLinked();
+    const loans = this.store
+      .listLoans()
+      .filter((l) => !l.archived)
+      .flatMap((loan): Holdings['loans'] => {
+        const balanceAccountId = this.store.loan(loan.id).getSettings().balanceAccountId;
+        const base = { nickname: loan.nickname, type: loan.type, balanceAccountId };
+        try {
+          const s = this.service(loan).summary();
+          if (!s) return [];
+          const record = this.store.assetForLoan(loan.id);
+          return [
+            {
+              ...base,
+              owed: s.owed,
+              nextPayment: s.nextPayment ? { dueDate: s.nextPayment.dueDate, total: s.nextPayment.total, daysUntil: s.nextPayment.daysUntil } : null,
+              asset: s.asset ? { name: s.asset.name, value: s.asset.value, equity: s.asset.equity, accountId: record?.actualAccountId ?? null } : null,
+              error: null,
+            },
+          ];
+        } catch (e) {
+          return [{ ...base, owed: 0, nextPayment: null, asset: null, error: (e as Error).message }];
+        }
+      });
+    const assets = this.store
+      .listAssets()
+      .filter((a) => a.loanId === null)
+      .map((record) => ({
+        name: record.name,
+        value: currentValue(assetWithLinkedValue(record, this.linked).asset).value,
+        accountId: record.actualAccountId,
+      }));
+    return { loans, assets };
   }
 
   summaryFor(id: number): { loan: LoanRecord; summary: LoanSummary } {

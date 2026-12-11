@@ -87,3 +87,21 @@ what the payment override and penny offset are for. Reconciled months are
 locked to what you matched, and daily-interest loans use the date your bank
 paid. Check the interest method, the rate (the note rate, not the APR), and
 the first payment date.
+
+**The email report doesn't arrive.**
+1. Open **Settings → Email report**. The note at the top says when the last
+   report went out, or why it failed.
+2. Press **Send test email**. The message says what went wrong:
+   - *refused the user name or password*: Gmail and iCloud need an app
+     password, not your normal one (see the [FAQ](FAQ.md), "Can the email
+     report use Gmail?").
+   - *could not set up encryption*: the encryption doesn't match the port.
+     Use SSL/TLS with 465, STARTTLS with 587.
+   - *could not reach the mail server*: check the server name and port. Some
+     home internet providers block outgoing port 25; use 465 or 587.
+3. The test arrives but scheduled reports don't? Check that the top says
+   *Schedule on* and shows the next send time, and that the time zone shown
+   under *Days* is yours. If not, set `TZ` in `.env` (for example
+   `TZ=America/New_York`) and run `docker compose up -d`.
+4. Still nothing? Look in the recipients' spam folder, and run
+   `docker compose logs asset-tracker-backend | grep email`.

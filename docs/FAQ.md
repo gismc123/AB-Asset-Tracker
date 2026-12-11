@@ -52,8 +52,25 @@ Star it on GitHub, report bugs, or help fund it on
 In `data/` inside this folder, in a SQLite file, `asset-tracker.sqlite`. Nothing is stored in Actual.
 
 **Is any of my data sent anywhere?**
-No. The tracker talks only to your own Actual server. It has no analytics
-and makes no other outside connections.
+Not unless you turn on the [email report](../README.md#email-report). The
+tracker talks to your own Actual server, has no analytics, and makes no
+other outside connections. With the email report set up, it also connects
+to the mail server you entered and sends the report to the recipients you
+listed, and nobody else.
+
+**Can the email report use Gmail?**
+Yes. Turn on 2-Step Verification for the Google account, create an app
+password (Google Account → Security → App passwords), and enter:
+SMTP server `smtp.gmail.com`, SSL/TLS on port 465, your Gmail address as
+user name and From address, and the 16-character app password. iCloud works the same way with an
+app-specific password from appleid.apple.com: `smtp.mail.me.com`, STARTTLS
+on port 587. Your normal password won't work with either. Other providers
+list their SMTP settings in their help pages.
+
+**Where is the email report's password kept?**
+In the tracker's database in `data/`, on your server. It is never sent back
+to the browser, and it's left out of backup files, so after restoring on a
+new machine you type it in again.
 
 **Who can see my loans?**
 Anyone who can log in to your Actual server through the proxy port. The

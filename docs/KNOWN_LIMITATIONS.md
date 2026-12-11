@@ -98,6 +98,23 @@ is planned, and in what order, is in the [roadmap](ROADMAP.md).
   math itself works for any currency with two decimals.
 - **English only.**
 
+## Email report
+
+- **One report, one schedule, one list of recipients.** Everyone gets the
+  same email; there's no per-recipient content or schedule.
+- **Days of the week and one time.** No "first of the month" or several
+  times a day.
+- **A send more than 15 minutes late is skipped.** If the tracker is down
+  at send time, it doesn't catch up later; the next scheduled day sends as
+  usual.
+- **The mail server's certificate must be valid.** A mail server with a
+  self-signed certificate can't be used over SSL/TLS or STARTTLS.
+- **Dollar formatting**, as on every screen.
+- **Income and spending follow Actual's budget only roughly.** They count
+  on-budget transactions by category, so they can differ a little from
+  Actual's own reports (for example, an uncategorized deposit counts as
+  income).
+
 ## Summary endpoint
 
 - **One shared token** for every dashboard; there are no per-client tokens

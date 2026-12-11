@@ -67,7 +67,7 @@ export function TrackerApp({ client, initialLoan, bindSelect, onChange, onSelect
   const [loans, setLoans] = useState<LoanListItem[] | null>(null);
   const [selected, setSelected] = useState<number | null>(initialLoan ?? remembered());
   const [screen, setScreen] = useState<PickerScreen>('loan');
-  const [section, setSection] = useState<SettingsSection>('about');
+  const [section, setSection] = useState<SettingsSection>('email');
   const [error, setError] = useState<ApiError | null>(null);
 
   const refreshLoans = useCallback(async () => {
@@ -124,7 +124,7 @@ export function TrackerApp({ client, initialLoan, bindSelect, onChange, onSelect
   if (screen === 'settings') {
     return (
       <div className="mt-page">
-        <Header title="Settings" subtitle="Version, privacy and terms for the tracker">
+        <Header title="Settings" subtitle="Email report, version, privacy and terms for the tracker">
           {loans && loans.length > 0 ? (
             <LoanPicker loans={loans} selected={current?.loan.id ?? null} onSelect={select} onScreen={setScreen} screen="settings" />
           ) : (
@@ -133,7 +133,7 @@ export function TrackerApp({ client, initialLoan, bindSelect, onChange, onSelect
             </button>
           )}
         </Header>
-        <SettingsView section={section} onSection={setSection} />
+        <SettingsView client={client} section={section} onSection={setSection} />
         {footer}
       </div>
     );

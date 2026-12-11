@@ -50,7 +50,8 @@ and is not affiliated with or endorsed by the Actual Budget project.
 - **No mobile layout.** On a phone or a narrow window Actual switches to
   its mobile layout, which has no sidebar, so Loans is hidden.
 - **Read-only toward Actual.** Payment splits, loan account balances and
-  everything else in your budget stay yours to enter.
+  everything else in your budget stay yours to enter. (The optional
+  [email report](#email-report) only reads, too.)
 - More, including loan types it can't model yet, in
   [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
 
@@ -577,8 +578,9 @@ Each loan has these screens:
 | **Details** | Reference details that fit the loan type: servicer, account number, lender, insurance, and for a mortgage the property, tax parcel and PMI certificate, or for a vehicle the VIN and plate. Plus notes and fields of your own. |
 | **Setup** | The loan terms you enter once, with a live preview, plus rename, archive and delete. |
 
-**Settings**, at the end of the loan tabs, shows the version you are running
-with a link to its release notes, plus the privacy notice and terms of use.
+**Settings**, at the end of the loan tabs, sets up the
+[email report](#email-report) and shows the version you are running with a
+link to its release notes, plus the privacy notice and terms of use.
 The same version and links are in the footer of every Loans screen.
 
 ### Example: a mortgage
@@ -1164,7 +1166,10 @@ it's upgraded on the way in. Loans keep their ids, so a dashboard using
 `?loan=<id>` keeps working after you move to a new install.
 
 What a backup doesn't include: your Actual budget (back it up in Actual,
-*Settings → Export data*), and your `.env` settings and passwords. The file
+*Settings → Export data*), your `.env` settings and passwords, and the
+[email report's](#email-report) mail server password. The rest of the
+email settings are in the backup; after restoring on a new machine, type
+the password in again. The file
 is plain JSON and holds what you typed under Details, such as loan and
 policy numbers, so keep it somewhere private.
 
@@ -1189,6 +1194,50 @@ For example, a nightly backup with `crontab -e`:
 ```
 
 (Create the `backups` folder first.)
+
+### Email report
+
+The tracker can email a summary of your finances on the days you pick, for
+example Tuesday, Thursday and Saturday at 9:00. Set it up under
+**Settings → Email report**; nothing goes in `.env`.
+
+What's in it:
+
+- **Accounts:** each open on-budget account's balance, with its latest
+  transaction, and their total.
+- **Loans, assets and net worth:** what you owe on each active loan and when
+  the next payment is due, each asset's value and equity, and your
+  off-budget accounts. Net worth adds them up. A loan or asset linked to an
+  Actual account (a [cross-check](#cross-check-with-an-actual-account) or an
+  asset valued from an account) is already in that account's balance, so
+  it's counted once.
+- **This month's budget:** budgeted, spent and left, and whether spending is
+  on track for how far into the month you are.
+- **Income and spending:** the last three months and this month so far, from
+  on-budget accounts. Transfers between them are left out.
+- **Watched categories:** categories you pick, such as dining out, with this
+  month next to the monthly average of the three months before.
+
+To set it up:
+
+1. Fill in **Mail server**: your provider's SMTP server, the encryption and
+   port (SSL/TLS on 465 or STARTTLS on 587), your user name, password and
+   From address. Gmail and iCloud need an app password, not your normal
+   one; the [FAQ](docs/FAQ.md) has the settings for both.
+2. Add the **recipients**, and pick the **days** and **time**. Times are in
+   the tracker's `TZ` (see [Configuration reference](#configuration-reference)).
+3. Optionally, a name for the greeting, a link to your Actual for an
+   *Open Actual* button, and the watched categories.
+4. **Save**, then **Send test email** to check the mail settings, and
+   **Preview** to see the report without sending it.
+5. **Save and turn on** starts the schedule. *Send report now* sends one at
+   any time.
+
+The last result (sent, or why it failed) and the next send time show at the
+top. The mail server password is saved on your server, never shown again,
+and left out of backup files. The report only reads from Actual. If the
+tracker is down at send time, a send up to 15 minutes late still goes out
+when it starts again; anything later waits for the next scheduled day.
 
 ---
 

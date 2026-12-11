@@ -32,6 +32,9 @@ import {
 } from '../engine/index.js';
 import type { AssetRecord, LoanDetails, LoanRecord, StoredBankRow, StoredExtraPayment } from '../server/db.js';
 import type { MonthView, StateView } from '../server/service.js';
+import { DEFAULT_SETTINGS, type EmailSettings, type EmailStatus } from '../server/email/settings.js';
+import { buildReport, reportMonths } from '../server/email/report.js';
+import { reportHtml, reportSubject, reportText } from '../server/email/render.js';
 import { ApiError, type BudgetAccount, type Candidate, type CategoryGroup, type LoanClient, type LoanListItem, type TrackerClient } from './api.js';
 import { mountTrackerApp } from './mount.js';
 import { mountSidebarLoans } from './sidebar.js';
@@ -559,7 +562,55 @@ class MockLoan {
   }
 }
 
+/** A made-up email report for the preview page, built by the server's own report code. Not real numbers. */
+function mockReport(settings: EmailSettings) {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const months = reportMonths(today);
+  const line = (month: string, day: string, amount: number, categoryId: string | null, income = false) => ({
+    accountId: 'chk', date: `${month}-${day}`, amount, categoryId, income, transfer: false, payee: income ? 'Employer Inc' : 'Corner Market',
+  });
+  const activity = months.flatMap((m, i) => [
+    line(m, '01', 520_000, 'cat-pay', true),
+    line(m, '03', -210_000 - i * 5_000, 'cat-mortgage'),
+    line(m, '05', -18_500 - i * 2_000, 'cat-dining'),
+    line(m, '06', -9_000, 'cat-fun'),
+  ]);
+  const data = buildReport({
+    today,
+    generatedAt: new Date(),
+    greetingName: settings.greetingName,
+    budgetUrl: settings.budgetUrl,
+    accounts: [
+      { id: 'chk', name: 'Checking', offBudget: false, closed: false, balance: 1_245_000 },
+      { id: 'sav', name: 'Savings', offBudget: false, closed: false, balance: 2_080_000 },
+      { id: 'ira', name: 'Retirement', offBudget: true, closed: false, balance: 6_400_000 },
+    ],
+    activity,
+    budget: { month: months.at(-1)!, budgeted: 450_000, spent: 268_000 },
+    holdings: {
+      loans: [
+        { nickname: 'Maple St mortgage', type: 'mortgage', owed: 30_150_000, nextPayment: { dueDate: today, total: 289_000, daysUntil: 0 }, balanceAccountId: null, asset: { name: 'Maple St house', value: 38_000_000, equity: 7_850_000, accountId: null }, error: null },
+        { nickname: 'Hatchback loan', type: 'auto', owed: 1_420_000, nextPayment: null, balanceAccountId: null, asset: { name: 'Hatchback', value: 1_800_000, equity: 380_000, accountId: null }, error: null },
+      ],
+      assets: [],
+    },
+    watched: [
+      { id: 'cat-dining', name: 'Dining out' },
+      { id: 'cat-fun', name: 'Entertainment' },
+    ],
+    missingWatched: 0,
+  });
+  return { subject: reportSubject(data), html: reportHtml(data), text: reportText(data) };
+}
+
 function mockClient(empty: boolean): TrackerClient {
+  let email: EmailStatus = {
+    settings: { ...DEFAULT_SETTINGS, greetingName: 'Sam', recipients: ['sam@example.com'], from: 'reports@example.com', smtp: { ...DEFAULT_SETTINGS.smtp, host: 'smtp.example.com' } },
+    lastRun: null,
+    nextRun: null,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  };
   const loans = empty ? [] : SEEDS.map((s) => new MockLoan(s));
   const find = (id: number) => {
     const l = loans.find((x) => x.loan.id === id);
@@ -596,6 +647,21 @@ function mockClient(empty: boolean): TrackerClient {
       return later({ format: 'ab-asset-tracker-backup' as const, formatVersion: 1, schemaVersion: 2, exportedAt: new Date().toISOString(), counts, tables });
     },
     restore: () => Promise.reject(new ApiError(0, 'The preview has no server to restore into.')),
+    categories: () =>
+      later([
+        ...CATEGORIES,
+        { id: 'g4', name: 'Fun', categories: [{ id: 'cat-dining', name: 'Dining out' }, { id: 'cat-fun', name: 'Entertainment' }] },
+      ]),
+    email: () => later(email),
+    async saveEmail(input) {
+      const { password, ...smtp } = input.smtp;
+      const passwordSet = password === undefined ? email.settings.smtp.passwordSet : password !== '';
+      email = { ...email, settings: { ...input, smtp: { ...smtp, passwordSet } } };
+      return later(email);
+    },
+    previewEmail: () => later(mockReport(email.settings)),
+    testEmail: () => Promise.reject(new ApiError(0, 'The preview has no mail server to send through.')),
+    sendEmail: () => Promise.reject(new ApiError(0, 'The preview has no mail server to send through.')),
   };
 }
 

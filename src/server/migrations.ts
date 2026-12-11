@@ -348,6 +348,38 @@ export const MIGRATIONS: Migration[] = [
       }
     },
   },
+  {
+    version: 10,
+    description: 'Scheduled email report: email_report, and email_secret for the SMTP password (left out of backups)',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS email_report (
+          id                 INTEGER PRIMARY KEY CHECK (id = 1),
+          enabled            INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
+          smtp_host          TEXT NOT NULL DEFAULT '',
+          smtp_port          INTEGER NOT NULL DEFAULT 465 CHECK (smtp_port BETWEEN 1 AND 65535),
+          smtp_security      TEXT NOT NULL DEFAULT 'tls' CHECK (smtp_security IN ('tls', 'starttls', 'none')),
+          smtp_user          TEXT NOT NULL DEFAULT '',
+          from_address       TEXT NOT NULL DEFAULT '',
+          recipients         TEXT NOT NULL DEFAULT '[]',
+          days               TEXT NOT NULL DEFAULT '[2,4,6]',
+          send_time          TEXT NOT NULL DEFAULT '09:00',
+          greeting_name      TEXT NOT NULL DEFAULT '',
+          budget_url         TEXT NOT NULL DEFAULT '',
+          watched_categories TEXT NOT NULL DEFAULT '[]',
+          last_run_at        TEXT,
+          last_run_ok        INTEGER CHECK (last_run_ok IS NULL OR last_run_ok IN (0, 1)),
+          last_run_message   TEXT,
+          last_slot          TEXT,
+          updated_at         TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS email_secret (
+          id            INTEGER PRIMARY KEY CHECK (id = 1),
+          smtp_password TEXT NOT NULL
+        );
+      `);
+    },
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS.at(-1)!.version;
