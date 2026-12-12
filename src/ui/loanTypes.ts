@@ -61,3 +61,7 @@ export const TYPE_ICON_SVG: Record<LoanType, string> = {
 /** The sidebar item's own icon: a stack of coins, neutral across loan types. */
 export const TRACKER_ICON_SVG =
   '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" fill="currentColor"><path d="M10 2c-3.9 0-7 1.3-7 3v2.5c0 1.7 3.1 3 7 3s7-1.3 7-3V5c0-1.7-3.1-3-7-3Zm0 1.8c3.1 0 5.2 1 5.2 1.2S13.1 6.2 10 6.2 4.8 5.2 4.8 5 6.9 3.8 10 3.8ZM3 10v2.5c0 1.7 3.1 3 7 3s7-1.3 7-3V10c-1.4 1-4 1.7-7 1.7S4.4 11 3 10Zm0 5v.5c0 1.7 3.1 3 7 3s7-1.3 7-3V15c-1.4 1-4 1.7-7 1.7S4.4 16 3 15Z"/></svg>';
+
+/** The Email report sidebar item: an envelope. */
+export const EMAIL_ICON_SVG =
+  '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" fill="currentColor"><path d="M3.5 4h13A1.5 1.5 0 0 1 18 5.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 14.5v-9A1.5 1.5 0 0 1 3.5 4Zm.3 2v8.2h12.4V6L10 10.4 3.8 6Zm1.6-.2L10 9l4.6-3.2H5.4Z"/></svg>';

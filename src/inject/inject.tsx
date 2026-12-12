@@ -1,27 +1,40 @@
 /**
  * The one script the proxy injects into Actual's page.
  *
- * It adds a "Loans" item to Actual's sidebar, with each loan listed under
- * it, and when clicked shows the loan screens in the content area next to
- * the sidebar. Everything here is defensive: if Actual's markup changes and
+ * It adds an "Email report" item and a "Loans" item to Actual's sidebar,
+ * with each loan listed under Loans, and when either is clicked shows its
+ * screens in the content area next to the sidebar. Everything here is defensive: if Actual's markup changes and
  * the sidebar can't be found, the script does nothing and Actual keeps
  * working exactly as before.
  */
 import { createClient } from '../ui/api.js';
-import { TRACKER_ICON_SVG } from '../ui/loanTypes.js';
+import type { TrackerPage } from '../ui/components/TrackerApp.js';
+import { EMAIL_ICON_SVG, TRACKER_ICON_SVG } from '../ui/loanTypes.js';
 import { mountTrackerApp, type MountedApp } from '../ui/mount.js';
 import { mountSidebarLoans, type MountedSidebar } from '../ui/sidebar.js';
 
 const LOG = '[asset-tracker]';
 const ITEM_ATTR = 'data-asset-tracker';
 const LIST_ATTR = 'data-asset-tracker-list';
-const LABEL = 'Loans';
+
+// The URL carries #loans or #email-report while that screen is open, as its
+// own history entry, so Back closes it and reload or a bookmark reopens it.
+const PAGES: Record<TrackerPage, { label: string; hash: string; icon: string }> = {
+  report: { label: 'Email report', hash: '#email-report', icon: EMAIL_ICON_SVG },
+  loans: { label: 'Loans', hash: '#loans', icon: TRACKER_ICON_SVG },
+};
+/** Sidebar order, top to bottom. */
+const ORDER: TrackerPage[] = ['report', 'loans'];
+
+function pageOf(hash: string): TrackerPage | null {
+  return ORDER.find((p) => PAGES[p].hash === hash) ?? null;
+}
 /** Sidebar links we try, in order, to find where the menu is and copy its look. */
 const ANCHOR_ROUTES = ['/schedules', '/reports', '/budget'];
 
 declare global {
   interface Window {
-    __abAssetTracker?: { open(loanId?: number): void; close(): void };
+    __abAssetTracker?: { open(loanId?: number): void; openReport(): void; close(): void };
   }
 }
 
@@ -29,7 +42,7 @@ let warned = false;
 function warnOnce(message: string, err?: unknown) {
   if (warned) return;
   warned = true;
-  console.info(`${LOG} ${message}. Actual works normally; the Loans item is hidden.`, err ?? '');
+  console.info(`${LOG} ${message}. Actual works normally; the tracker's sidebar items are hidden.`, err ?? '');
 }
 
 function visible(el: Element): boolean {
@@ -39,7 +52,7 @@ function visible(el: Element): boolean {
 
 /**
  * Visible sidebar links: `anchor` is the one to insert after, `template` the
- * one to copy, which must not be the current page or Loans would look
+ * one to copy, which must not be the current page or our items would look
  * selected too.
  */
 function findSidebarLinks(): { anchor: HTMLAnchorElement; template: HTMLAnchorElement } | null {
@@ -106,25 +119,26 @@ function actualPrivacyEnabled(): boolean | null {
   return button ? /disable/i.test(button.getAttribute('aria-label') ?? '') : null;
 }
 
-function buildItem(template: HTMLAnchorElement): HTMLAnchorElement {
+function buildItem(template: HTMLAnchorElement, page: TrackerPage): HTMLAnchorElement {
+  const { label: text, hash, icon: iconSvg } = PAGES[page];
   const item = template.cloneNode(true) as HTMLAnchorElement;
-  item.setAttribute(ITEM_ATTR, '');
+  item.setAttribute(ITEM_ATTR, page);
   item.removeAttribute('aria-current');
-  item.href = HASH;
-  item.title = LABEL;
+  item.href = hash;
+  item.title = text;
 
   // Replace the label: the deepest text node that has visible text.
   const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
   let label: Text | null = null;
   for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.textContent?.trim()) label = n as Text;
-  if (label) label.textContent = LABEL;
-  else item.append(LABEL);
+  if (label) label.textContent = text;
+  else item.append(text);
 
   // Swap the icon, keeping the size and classes Actual gave the original.
   const oldIcon = item.querySelector('svg');
   if (oldIcon) {
     const tpl = document.createElement('template');
-    tpl.innerHTML = TRACKER_ICON_SVG;
+    tpl.innerHTML = iconSvg;
     const icon = tpl.content.firstElementChild as SVGElement;
     for (const attr of ['class', 'style', 'width', 'height']) {
       const v = oldIcon.getAttribute(attr);
@@ -135,15 +149,15 @@ function buildItem(template: HTMLAnchorElement): HTMLAnchorElement {
   return item;
 }
 
-// The URL carries #loans while the screen is open, as its own history
-// entry, so Back closes it and reload or a bookmark reopens it.
-const HASH = '#loans';
-
 function start() {
   const client = createClient();
   let host: HTMLDivElement | null = null;
   let app: MountedApp | null = null;
-  let item: HTMLAnchorElement | null = null;
+  const items: Partial<Record<TrackerPage, HTMLAnchorElement>> = {};
+  /** The page on screen, or null while Actual's own page shows. */
+  let openPage: TrackerPage | null = null;
+  /** Any of our sidebar items, to find the sidebar from. */
+  const anyItem = () => ORDER.map((p) => items[p]).find((i) => i?.isConnected) ?? null;
   let listHost: HTMLDivElement | null = null;
   let list: MountedSidebar | null = null;
   let openPath: string | null = null;
@@ -157,6 +171,7 @@ function start() {
   };
 
   const layout = () => {
+    const item = anyItem();
     if (!host || !item) return;
     const sidebar = findSidebar(item);
     const left = sidebar ? Math.round(sidebar.getBoundingClientRect().right) : 0;
@@ -185,7 +200,7 @@ function start() {
     list?.setPrivacy(on);
   };
 
-  // While the loans screen is open, the sidebar should show Loans as the
+  // While one of our screens is open, the sidebar should show its item as the
   // current page, not the page underneath. Actual marks its current link
   // with a 4px left border and the selected text color, on top of classes
   // that differ per kind of link (menu items, accounts, More's sub-items).
@@ -208,13 +223,17 @@ function start() {
     demoted.clear();
   };
 
+  const unmark = (item: HTMLAnchorElement) => {
+    item.removeAttribute('aria-current');
+    item.style.boxShadow = '';
+    item.style.color = '';
+  };
+
   const markActive = (active: boolean) => {
-    if (!item) return;
-    if (!active) {
-      restoreDemoted();
-      item.removeAttribute('aria-current');
-      item.style.boxShadow = '';
-      item.style.color = '';
+    for (const page of ORDER) if (items[page] && (!active || page !== openPage)) unmark(items[page]);
+    const item = active && openPage ? items[openPage] : undefined;
+    if (!item) {
+      if (!active) restoreDemoted();
       return;
     }
     item.setAttribute('aria-current', 'page');
@@ -241,11 +260,11 @@ function start() {
     }
   };
 
-  const pushHash = () => {
-    if (location.hash !== HASH) history.pushState(history.state, '', `${location.pathname}${location.search}${HASH}`);
+  const pushHash = (hash: string) => {
+    if (location.hash !== hash) history.pushState(history.state, '', `${location.pathname}${location.search}${hash}`);
   };
 
-  const open = (loanId?: number) => {
+  const open = (page: TrackerPage, loanId?: number) => {
     if (!host) {
       host = document.createElement('div');
       host.id = 'ab-asset-tracker';
@@ -260,15 +279,20 @@ function start() {
       document.body.appendChild(host);
       app = mountTrackerApp(host, {
         client,
+        initialPage: page,
         initialLoan: loanId ?? null,
         onChange: () => list?.refresh(),
         onSelect: (id) => list?.setCurrent(openPath === null ? null : id),
       });
-    } else if (loanId !== undefined) app?.selectLoan(loanId);
+    } else {
+      app?.showPage(page);
+      if (loanId !== undefined) app?.selectLoan(loanId);
+    }
     // Not the `hidden` attribute: Actual's CSS overrides its display:none.
     host.style.display = 'block';
-    pushHash();
+    pushHash(PAGES[page].hash);
     openPath = location.pathname;
+    openPage = page;
     app?.syncTheme();
     syncPrivacy();
     layout();
@@ -289,48 +313,61 @@ function start() {
     list?.setCurrent(null);
     showTitlebarParts();
     openPath = null;
+    openPage = null;
     markActive(false);
-    if (dropHash && location.hash === HASH) history.replaceState(history.state, '', `${location.pathname}${location.search}`);
+    if (dropHash && pageOf(location.hash)) history.replaceState(history.state, '', `${location.pathname}${location.search}`);
   };
 
-  // Back and Forward across the #loans entry.
+  // Back and Forward across the #loans and #email-report entries.
   window.addEventListener('popstate', () => {
-    if (location.hash === HASH && openPath === null && item) open();
-    else if (location.hash !== HASH && openPath !== null) close();
+    const page = pageOf(location.hash);
+    if (page && page !== openPage && items[page]) open(page);
+    else if (!page && openPath !== null) close();
   });
 
   /** The loans listed under the sidebar item, like Actual lists accounts. */
   const ensureList = () => {
+    const item = items.loans;
     if (!item?.isConnected || (listHost?.isConnected && listHost.previousElementSibling === item)) return;
     if (!listHost) {
       listHost = document.createElement('div');
       listHost.setAttribute(LIST_ATTR, '');
-      list = mountSidebarLoans(listHost, client, (loanId) => open(loanId));
+      list = mountSidebarLoans(listHost, client, (loanId) => open('loans', loanId));
       syncPrivacy();
     }
     item.insertAdjacentElement('afterend', listHost);
   };
 
-  const ensureItem = () => {
+  const ensureItems = () => {
     ensureList();
-    if (item?.isConnected) return;
+    if (ORDER.every((p) => items[p]?.isConnected)) return;
     const found = findSidebarLinks();
     if (!found) return; // not logged in yet, a modal is up, or mobile layout
-    item = buildItem(found.template);
-    item.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (openPath === null) open();
-    });
-    found.anchor.insertAdjacentElement('afterend', item);
+    // Rebuild both, so they stay together and in order.
+    let after: Element = found.anchor;
+    for (const page of ORDER) {
+      items[page]?.remove();
+      const item = buildItem(found.template, page);
+      item.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (openPage !== page) open(page);
+      });
+      after.insertAdjacentElement('afterend', item);
+      items[page] = item;
+      after = item;
+    }
     ensureList();
     if (openPath !== null) markActive(true);
-    // Reloaded or bookmarked with the screen open.
-    else if (location.hash === HASH) open();
+    else {
+      // Reloaded or bookmarked with a screen open.
+      const page = pageOf(location.hash);
+      if (page) open(page);
+    }
   };
 
-  // Following any of Actual's links (sidebar, top bar) leaves the loans
-  // screen. Clicks inside it are retargeted to `host`, so they don't count.
+  // Following any of Actual's links (sidebar, top bar) leaves our
+  // screens. Clicks inside it are retargeted to `host`, so they don't count.
   document.addEventListener(
     'click',
     (e) => {
@@ -352,7 +389,7 @@ function start() {
     requestAnimationFrame(() => {
       queued = false;
       try {
-        ensureItem();
+        ensureItems();
         if (openPath !== null) {
           layout();
           markActive(true);
@@ -365,13 +402,17 @@ function start() {
   });
   observer.observe(document.body, { childList: true, subtree: true });
   window.addEventListener('resize', () => openPath !== null && layout());
-  ensureItem();
+  ensureItems();
 
-  window.__abAssetTracker = { open, close: () => close({ dropHash: true }) };
+  window.__abAssetTracker = {
+    open: (loanId?: number) => open('loans', loanId),
+    openReport: () => open('report'),
+    close: () => close({ dropHash: true }),
+  };
 
   // Tell the user once if the sidebar never shows up after login.
   window.setTimeout(() => {
-    if (!item && document.querySelector('a[href="/accounts"], a[href="/budget"]')) {
+    if (!anyItem() && document.querySelector('a[href="/accounts"], a[href="/budget"]')) {
       warnOnce('Could not find a sidebar link to attach to');
     }
   }, 15_000);

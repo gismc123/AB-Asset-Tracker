@@ -1,24 +1,20 @@
-import type { TrackerClient } from '../api.js';
 import { RELEASE_URL, REPO_URL, VERSION } from '../version.js';
-import { EmailReportView } from './EmailReportView.js';
 
-export type SettingsSection = 'email' | 'about' | 'privacy' | 'terms';
+export type SettingsSection = 'about' | 'privacy' | 'terms';
 
 const SECTIONS: { id: SettingsSection; label: string }[] = [
-  { id: 'email', label: 'Email report' },
   { id: 'about', label: 'About' },
   { id: 'privacy', label: 'Privacy' },
   { id: 'terms', label: 'Terms of use' },
 ];
 
 interface Props {
-  client: TrackerClient;
   section: SettingsSection;
   onSection(section: SettingsSection): void;
 }
 
-/** Settings for the whole tracker (not one loan): the email report, version, privacy and terms. */
-export function SettingsView({ client, section, onSection }: Props) {
+/** Version, privacy and terms for the whole tracker (not one loan). The email report has its own sidebar item. */
+export function SettingsView({ section, onSection }: Props) {
   return (
     <>
       <div className="mt-tabs mt-screen-tabs" role="tablist" aria-label="Settings sections">
@@ -28,7 +24,6 @@ export function SettingsView({ client, section, onSection }: Props) {
           </button>
         ))}
       </div>
-      {section === 'email' && <EmailReportView client={client} />}
       {section === 'about' && <About />}
       {section === 'privacy' && <Privacy />}
       {section === 'terms' && <Terms />}
@@ -167,7 +162,7 @@ export function Footer({ onOpen }: { onOpen(section: SettingsSection): void }) {
         </External>
       </span>
       <nav aria-label="About the tracker" className="mt-footer-links">
-        <button type="button" className="mt-btn link" onClick={() => onOpen('email')}>
+        <button type="button" className="mt-btn link" onClick={() => onOpen('about')}>
           Settings
         </button>
         <button type="button" className="mt-btn link" onClick={() => onOpen('privacy')}>

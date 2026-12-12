@@ -147,7 +147,7 @@ export function EmailReportView({ client }: Props) {
   return (
     <>
       <div className="mt-card">
-        <h3>Email report</h3>
+        <h3>Schedule</h3>
         <p className="mt-sub" style={{ marginTop: 0 }}>
           A summary of your accounts, loans, assets, net worth, this month's budget and recent spending, emailed on the days you pick. It
           only reads from Actual. Everything on this page is saved in the tracker, so there's nothing to add to <code>.env</code>.

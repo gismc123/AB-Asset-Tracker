@@ -1199,7 +1199,8 @@ For example, a nightly backup with `crontab -e`:
 
 The tracker can email a summary of your finances on the days you pick, for
 example Tuesday, Thursday and Saturday at 9:00. Set it up under
-**Settings → Email report**; nothing goes in `.env`.
+**Email report** in Actual's sidebar, just above **Loans**; nothing goes in
+`.env`.
 
 What's in it:
 

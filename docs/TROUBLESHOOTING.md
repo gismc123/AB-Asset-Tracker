@@ -89,7 +89,7 @@ paid. Check the interest method, the rate (the note rate, not the APR), and
 the first payment date.
 
 **The email report doesn't arrive.**
-1. Open **Settings → Email report**. The note at the top says when the last
+1. Open **Email report** in Actual's sidebar. The note at the top says when the last
    report went out, or why it failed.
 2. Press **Send test email**. The message says what went wrong:
    - *refused the user name or password*: Gmail and iCloud need an app

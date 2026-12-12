@@ -1,6 +1,6 @@
 import { createRoot, type Root } from 'react-dom/client';
 import { createClient, type TrackerClient } from './api.js';
-import { TrackerApp } from './components/TrackerApp.js';
+import { TrackerApp, type TrackerPage } from './components/TrackerApp.js';
 import { styles } from './styles.js';
 
 export interface MountedApp {
@@ -10,6 +10,8 @@ export interface MountedApp {
   setPrivacy(on: boolean): void;
   /** Show this loan (from the sidebar list). */
   selectLoan(loanId: number): void;
+  /** Switch between the loans and the email report. */
+  showPage(page: TrackerPage): void;
   unmount(): void;
 }
 
@@ -41,6 +43,7 @@ export function hasRedactedFont(): boolean {
 
 export interface MountOptions {
   client?: TrackerClient;
+  initialPage?: TrackerPage;
   initialLoan?: number | null;
   /** Called after anything changes a loan's numbers, e.g. to refresh the sidebar list. */
   onChange?(): void;
@@ -52,7 +55,7 @@ export interface MountOptions {
  * Render the loan screens into `host` inside a shadow root, so its styles
  * never touch Actual's and the other way round.
  */
-export function mountTrackerApp(host: HTMLElement, { client = createClient(), initialLoan = null, onChange, onSelect }: MountOptions = {}): MountedApp {
+export function mountTrackerApp(host: HTMLElement, { client = createClient(), initialPage = 'loans', initialLoan = null, onChange, onSelect }: MountOptions = {}): MountedApp {
   const shadow = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
   shadow.innerHTML = '';
   const style = document.createElement('style');
@@ -72,24 +75,27 @@ export function mountTrackerApp(host: HTMLElement, { client = createClient(), in
   const root: Root = createRoot(container);
   let select: ((loanId: number) => void) | null = null;
   let pending: number | null = null;
-  root.render(
-    <TrackerApp
-      client={client}
-      initialLoan={initialLoan}
-      onChange={onChange}
-      onSelect={onSelect}
-      bindSelect={(fn) => {
-        select = fn;
-        if (pending !== null) fn(pending);
-        pending = null;
-      }}
-    />,
-  );
+  let page = initialPage;
+  const bindSelect = (fn: (loanId: number) => void) => {
+    select = fn;
+    if (pending !== null) fn(pending);
+    pending = null;
+  };
+  const render = () =>
+    root.render(
+      <TrackerApp client={client} page={page} initialLoan={initialLoan} onChange={onChange} onSelect={onSelect} bindSelect={bindSelect} />,
+    );
+  render();
 
   const syncTheme = () => container.classList.toggle('dark', isDark());
   syncTheme();
   return {
     syncTheme,
+    showPage(next) {
+      if (next === page) return;
+      page = next;
+      render();
+    },
     selectLoan(loanId) {
       if (select) select(loanId);
       else pending = loanId;

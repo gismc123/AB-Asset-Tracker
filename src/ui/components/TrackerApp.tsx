@@ -12,6 +12,7 @@ import { BankTableView } from './BankTableView.js';
 import { BalanceChart } from './BalanceChart.js';
 import { DetailsView } from './DetailsView.js';
 import { EffectiveRateNote } from './EffectiveRateNote.js';
+import { EmailReportView } from './EmailReportView.js';
 import { EquityView, staleVehicleValue } from './EquityView.js';
 import { EscrowView } from './EscrowView.js';
 import { LoanPicker, type PickerScreen } from './LoanPicker.js';
@@ -25,6 +26,9 @@ import { Footer, SettingsView, type SettingsSection } from './SettingsView.js';
 import { SetupForm } from './SetupForm.js';
 import { SummaryCards } from './SummaryCards.js';
 import { WhatIfView } from './WhatIfView.js';
+
+/** The tracker's two pages, each with its own item in Actual's sidebar. */
+export type TrackerPage = 'loans' | 'report';
 
 type Tab = 'overview' | 'equity' | 'escrow' | 'reconcile' | 'schedule' | 'whatif' | 'details' | 'setup';
 
@@ -48,6 +52,8 @@ function remember(id: number) {
 
 export interface TrackerAppProps {
   client: TrackerClient;
+  /** Which page to show: the loans, or the email report. Default loans. */
+  page?: TrackerPage;
   /** Open this loan first (from the sidebar list). */
   initialLoan?: number | null;
   /** Lets the host switch loans after mounting. */
@@ -63,11 +69,11 @@ export interface TrackerAppProps {
  * loan. It talks to the backend only through `client`, so the same
  * component can be hosted by the injected script or by a preview page.
  */
-export function TrackerApp({ client, initialLoan, bindSelect, onChange, onSelect }: TrackerAppProps) {
+export function TrackerApp({ client, page = 'loans', initialLoan, bindSelect, onChange, onSelect }: TrackerAppProps) {
   const [loans, setLoans] = useState<LoanListItem[] | null>(null);
   const [selected, setSelected] = useState<number | null>(initialLoan ?? remembered());
   const [screen, setScreen] = useState<PickerScreen>('loan');
-  const [section, setSection] = useState<SettingsSection>('email');
+  const [section, setSection] = useState<SettingsSection>('about');
   const [error, setError] = useState<ApiError | null>(null);
 
   const refreshLoans = useCallback(async () => {
@@ -96,7 +102,7 @@ export function TrackerApp({ client, initialLoan, bindSelect, onChange, onSelect
   // Fall back to the first active loan when the chosen one is gone or archived.
   const active = loans?.filter((l) => !l.loan.archived) ?? [];
   const current = loans?.find((l) => l.loan.id === selected) ?? active[0] ?? loans?.[0] ?? null;
-  const shownId = screen !== 'loan' || !current ? null : current.loan.id;
+  const shownId = page !== 'loans' || screen !== 'loan' || !current ? null : current.loan.id;
   useEffect(() => onSelect?.(shownId), [onSelect, shownId]);
   const changed = useCallback(() => {
     void refreshLoans();
@@ -121,10 +127,19 @@ export function TrackerApp({ client, initialLoan, bindSelect, onChange, onSelect
   };
   const footer = <Footer onOpen={openSettings} />;
 
+  if (page === 'report') {
+    return (
+      <div className="mt-page">
+        <Header title="Email report" subtitle="Your budget summary, emailed on the days you pick" />
+        <EmailReportView client={client} />
+      </div>
+    );
+  }
+
   if (screen === 'settings') {
     return (
       <div className="mt-page">
-        <Header title="Settings" subtitle="Email report, version, privacy and terms for the tracker">
+        <Header title="Settings" subtitle="Version, privacy and terms for the tracker">
           {loans && loans.length > 0 ? (
             <LoanPicker loans={loans} selected={current?.loan.id ?? null} onSelect={select} onScreen={setScreen} screen="settings" />
           ) : (
@@ -133,7 +148,7 @@ export function TrackerApp({ client, initialLoan, bindSelect, onChange, onSelect
             </button>
           )}
         </Header>
-        <SettingsView client={client} section={section} onSection={setSection} />
+        <SettingsView section={section} onSection={setSection} />
         {footer}
       </div>
     );

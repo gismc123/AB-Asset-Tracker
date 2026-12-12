@@ -71,7 +71,8 @@ fs.writeFileSync(
 <nav id="sidebar" aria-label="Sample sidebar">
   <div class="brand">Sample Budget</div>
   ${nav}
-  <a class="nav current" href="#">${navIcon}<span>Loans</span></a>
+  <a class="nav" id="nav-report" href="#email-report">${navIcon}<span>Email report</span></a>
+  <a class="nav current" id="nav-loans" href="#loans">${navIcon}<span>Loans</span></a>
   <div id="loans-list"></div>
 </nav>
 <div id="app"></div>

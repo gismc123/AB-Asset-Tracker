@@ -7,6 +7,7 @@
  *   ?empty        first run, no loans yet
  *   ?privacy      privacy mode
  *   ?loan=2       open the car loan (1 mortgage, 2 car, 3 personal, 4 student)
+ *   #email-report open the email report (the sidebar items switch pages too)
  */
 import {
   addDays,
@@ -680,6 +681,24 @@ const app = mountTrackerApp(document.getElementById('app')!, {
   onChange: () => sidebar.refresh(),
   onSelect: (id) => sidebar.setCurrent(id),
 });
-const sidebar = mountSidebarLoans(sidebarHost, client, (id) => app.selectLoan(id));
+const sidebar = mountSidebarLoans(sidebarHost, client, (id) => {
+  showPage('loans');
+  app.selectLoan(id);
+});
+
+/** The sample sidebar's Email report and Loans items, like the ones injected into Actual. */
+function showPage(page: 'loans' | 'report') {
+  app.showPage(page);
+  document.getElementById('nav-report')!.classList.toggle('current', page === 'report');
+  document.getElementById('nav-loans')!.classList.toggle('current', page === 'loans');
+  history.replaceState(null, '', page === 'report' ? '#email-report' : '#loans');
+}
+for (const [id, page] of [['nav-report', 'report'], ['nav-loans', 'loans']] as const) {
+  document.getElementById(id)!.addEventListener('click', (e) => {
+    e.preventDefault();
+    showPage(page);
+  });
+}
+if (location.hash === '#email-report') showPage('report');
 app.setPrivacy(privacy);
 sidebar.setPrivacy(privacy);
