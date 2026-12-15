@@ -169,7 +169,7 @@ describe('rendering', () => {
     const intervals = Array.from({ length: 36 }, (_, i) => ({ label: `Jan ’${i}`, value: 1_234_567 }));
     const report: CustomReportData = {
       id: 'r', name: 'A custom report with a long name', balanceType: 'Payment', groupBy: 'Category', interval: 'Monthly', overTime: true,
-      rangeName: 'All time', start: '2024-01-01', end: '2026-12-31', filtered: true, total: 44_444_412, intervals,
+      rangeName: 'All time', start: '2024-01-01', end: '2026-12-31', filtered: true, dateFiltered: false, total: 44_444_412, intervals,
       lines: Array.from({ length: 30 }, (_, i) => ({ name: `Category number ${i}`, value: 1_481_480, perInterval: intervals.map(() => 41_152) })),
     };
     const html = reportHtml(buildReport(input({ customReports: Array.from({ length: 8 }, () => ({ ok: true as const, report })) })));

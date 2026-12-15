@@ -320,7 +320,7 @@ export function topLines(lines: ReportLine[], max = MAX_LINES): { top: ReportLin
 }
 
 const TYPE_LABEL: Record<string, string> = { Payment: 'Payments', Deposit: 'Deposits', Net: 'Net', 'Net Payment': 'Net payments', 'Net Deposit': 'Net deposits' };
-const UNIT: Record<string, string> = { Daily: 'days', Weekly: 'weeks', Monthly: 'months', Yearly: 'years' };
+const UNIT: Record<string, string> = { Daily: 'days', Weekly: 'weeks', Monthly: 'months', Quarterly: 'quarters', Yearly: 'years' };
 
 function customReportHtml(result: CustomReportResult, index: number): string {
   const accent = ACCENTS[index % ACCENTS.length]!;
@@ -333,7 +333,7 @@ function customReportHtml(result: CustomReportResult, index: number): string {
   const sub = `${r.rangeName ? `${e(r.rangeName)} · ` : ''}${dates}${r.filtered ? ' · filtered' : ''}`;
   const right = pill(TYPE_LABEL[r.balanceType] ?? e(r.balanceType), ACCENTS_ON_TINT[index % TINTS.length]!, tint);
   const n = r.intervals.length;
-  const average = n > 1 ? `<div style="font-size:13px;line-height:18px;font-weight:400;color:${C.muted};">${money(Math.round(r.total / n))} on average over ${n} ${UNIT[r.interval] ?? 'periods'}</div>` : '';
+  const average = n > 1 && !r.dateFiltered ? `<div style="font-size:13px;line-height:18px;font-weight:400;color:${C.muted};">${money(Math.round(r.total / n))} on average over ${n} ${UNIT[r.interval] ?? 'periods'}</div>` : '';
   const hero = `<div style="font-size:28px;line-height:36px;font-weight:700;color:${C.text};">${signed(r.total)}${average}</div>`;
   if (!r.lines.length) return card(e(r.name), `<div style="font-size:14px;line-height:20px;color:${C.muted};">Nothing to show for these dates.</div>`, { accent, sub, right });
 

@@ -114,7 +114,7 @@ is planned, and in what order, is in the [roadmap](ROADMAP.md).
   report uses. It shows the eight biggest lines (the rest are added up),
   the latest 24 intervals in the chart and the latest 6 in the table;
   totals always cover the whole report. Payments show as positive amounts.
-- **No budgeted-amount reports and no built-in report cards** (Net Worth,
+- **No budgeted-amount or by-tag reports, and no built-in report cards** (Net Worth,
   Cash Flow and so on): only custom reports saved in Actual.
 - **Gmail hides the end of an email over 102 KB.** Eight long reports come
   close; the preview warns when the email is over.

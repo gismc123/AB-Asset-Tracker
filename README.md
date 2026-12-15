@@ -1219,7 +1219,7 @@ What's in it:
 - **Reports from Actual:** up to eight custom reports you saved on Actual's
   Reports page, each with its total, a chart over time and its biggest
   lines. The tracker reads the saved report each time, so changes you save
-  in Actual show up in the next email. Reports of *Budgeted* amounts, and
+  in Actual show up in the next email. Reports of *Budgeted* amounts or by *Tag*, and
   built-in cards such as Net Worth and Cash Flow, can't be picked.
 - **Watched categories:** categories you pick, such as dining out, with this
   month next to the monthly average of the three months before.

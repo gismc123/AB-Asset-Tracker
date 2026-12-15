@@ -5,8 +5,8 @@ import { addDays, addYears, type Cents, type ISODate } from '../../engine/index.
  *
  * Actual stores only a report's definition; its web app does the math. This
  * file follows that math (desktop-client's custom-spreadsheet,
- * grouped-spreadsheet, recalculate, filterHiddenItems, sortData, trimIntervals
- * and getLiveRange, checked against v26.10.0), so the totals match the Reports
+ * grouped-spreadsheet, reportCategoryLists, recalculate, filterHiddenItems,
+ * sortData, trimIntervals and getLiveRange, checked against v26.12.0), so the totals match the Reports
  * page. Everything here is pure: the reads are in actual.ts.
  */
 
@@ -58,7 +58,7 @@ export interface ReportRows {
 /** The names and settings every report needs. */
 export interface ReportLookups {
   /** In budget order, income groups last, hidden ones included. */
-  groups: { id: string; name: string; categories: { id: string; name: string }[] }[];
+  groups: { id: string; name: string; hidden?: boolean; categories: { id: string; name: string; hidden?: boolean }[] }[];
   payees: { id: string; name: string }[];
   accounts: { id: string; name: string }[];
   /** Dates of the first and last transaction; null in an empty budget. */
@@ -89,6 +89,8 @@ export interface CustomReportData {
   start: ISODate;
   end: ISODate;
   filtered: boolean;
+  /** The report has a date filter of its own, so an average over all its intervals would mislead. */
+  dateFiltered: boolean;
   /** Payments are positive here (Actual shows them as negative numbers). */
   total: Cents;
   intervals: { label: string; value: Cents }[];
@@ -108,11 +110,12 @@ const METRICS: Record<string, Metric> = {
   'Net Deposit': 'netAssets',
 };
 const GROUPINGS = ['Category', 'Group', 'CategoryGroup', 'Payee', 'Account', 'Interval'];
-const INTERVALS = ['Daily', 'Weekly', 'Monthly', 'Yearly'];
+const INTERVALS = ['Daily', 'Weekly', 'Monthly', 'Quarterly', 'Yearly'];
 
 /** Why this report can't be in the email, or null when it can. */
 export function unsupportedReason(def: CustomReportDef): string | null {
   if (def.balanceType === 'Budgeted') return 'it shows budgeted amounts, which the email can’t work out yet';
+  if (def.groupBy === 'Tag') return 'it is split by tag, which the email can’t work out yet';
   if (!GROUPINGS.includes(def.groupBy)) return `it is split by “${def.groupBy}”, which the email doesn’t know`;
   if (!INTERVALS.includes(def.interval)) return `its interval is “${def.interval}”, which the email doesn’t know`;
   if (def.isDateStatic && !(isDay(def.startDate) && isDay(def.endDate))) return 'its saved dates can’t be read';
@@ -128,6 +131,8 @@ function addMonths(month: string, n: number): string {
   const i = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1 + n;
   return `${String(Math.floor(i / 12)).padStart(4, '0')}-${String((i % 12) + 1).padStart(2, '0')}`;
 }
+/** A quarter is named by its first month. */
+const quarterOf = (d: string) => addMonths(monthOf(d), -((Number(d.slice(5, 7)) - 1) % 3));
 const firstDay = (month: string): ISODate => `${month}-01`;
 const lastDay = (month: string): ISODate => addDays(firstDay(addMonths(month, 1)), -1);
 const fullDay = (d: string): ISODate => (d.length === 7 ? `${d}-01` : d);
@@ -145,7 +150,6 @@ export function reportRange(def: CustomReportDef, look: ReportLookups, today: IS
   const month = monthOf(today);
   const year = today.slice(0, 4);
   const lastYear = String(Number(year) - 1);
-  const quarter = (m: string) => addMonths(m, -((Number(m.slice(5, 7)) - 1) % 3));
   const notBefore = (start: string, end: string): [string, string] => [start < earliest ? earliest : start, end];
   // "Last 3 months" with the current one included is this month and the three before it.
   const back = (n: number, unit: 'month' | 'week'): [string, string] => {
@@ -176,9 +180,9 @@ export function reportRange(def: CustomReportDef, look: ReportLookups, today: IS
     case 'Last 30 days':
       return notBefore(addDays(today, -29), today);
     case 'Current quarter':
-      return notBefore(firstDay(quarter(month)), lastDay(addMonths(quarter(month), 2)));
+      return notBefore(firstDay(quarterOf(month)), lastDay(addMonths(quarterOf(month), 2)));
     case 'Previous quarter': {
-      const q = quarter(addMonths(month, -3));
+      const q = quarterOf(addMonths(month, -3));
       return notBefore(firstDay(q), lastDay(addMonths(q, 2)));
     }
     case 'Year to date':
@@ -204,6 +208,8 @@ export function reportIntervals(interval: string, start: string, end: string, fi
       return walk(fullDay(start), fullDay(end), (v) => addDays(v, 1));
     case 'Weekly':
       return walk(weekStart(fullDay(start), firstDayOfWeek), weekStart(fullDay(end), firstDayOfWeek), (v) => addDays(v, 7));
+    case 'Quarterly':
+      return walk(quarterOf(start), quarterOf(end), (v) => addMonths(v, 3));
     case 'Yearly':
       return walk(start.slice(0, 4), end.slice(0, 4), (v) => String(Number(v) + 1));
     default:
@@ -215,6 +221,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 function intervalLabel(interval: string, key: string): string {
   if (interval === 'Yearly') return key;
+  if (interval === 'Quarterly') return `Q${Math.ceil(Number(key.slice(5, 7)) / 3)} ’${key.slice(2, 4)}`;
   const month = MONTHS[Number(key.slice(5, 7)) - 1]!;
   return interval === 'Monthly' ? `${month} ’${key.slice(2, 4)}` : `${month} ${Number(key.slice(8, 10))}`;
 }
@@ -267,6 +274,77 @@ function measure(metric: Metric, assets: Cents, debts: Cents): Cents {
 /** A row without a budget category, sorted into the line Actual shows it on. */
 const uncategorizedKind = (r: ReportRow) => (r.accountOffBudget ? 'off' : r.transferAccount ? 'transfer' : 'other');
 
+type Condition = CustomReportDef['conditions'][number];
+
+/** Lowercase without accents, as Actual compares names. */
+const plain = (v: string) => v.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
+
+/** Whether a category (or, with nulls, no category) passes the report's category filters. */
+function categoryFilter(conditions: Condition[], op: 'and' | 'or') {
+  const isId = (v: unknown) => v === null || typeof v === 'string';
+  const supported = (c: Condition) =>
+    c.op === 'is' || c.op === 'isNot'
+      ? isId(c.value)
+      : c.op === 'oneOf' || c.op === 'notOneOf'
+        ? Array.isArray(c.value) && c.value.every(isId)
+        : ['contains', 'doesNotContain', 'matches'].includes(c.op ?? '') && typeof c.value === 'string';
+  const used = conditions.filter((c) => c.field === 'category' || c.field === 'category_group');
+  // Like Actual: with a filter it can't judge by category alone, every category may show.
+  if (!used.length || !used.every(supported)) return () => true;
+  return (cat: { id: string | null; name: string | null }, group: { id: string | null; name: string | null }): boolean => {
+    const test = ({ field, op: how, value }: Condition): boolean => {
+      const { id, name } = field === 'category' ? cat : group;
+      switch (how) {
+        case 'is':
+          return id === value;
+        case 'isNot':
+          return id !== value;
+        case 'oneOf':
+          return (value as unknown[]).includes(id);
+        case 'notOneOf':
+          return (value as unknown[]).length > 0 && !(value as unknown[]).includes(id);
+        case 'contains':
+          return name !== null && plain(name).includes(plain(value as string));
+        case 'doesNotContain':
+          return name === null || !plain(name).includes(plain(value as string));
+        default:
+          if ((value as string).length > 256) return true;
+          try {
+            return new RegExp(value as string).test(name ?? '');
+          } catch {
+            return false;
+          }
+      }
+    };
+    return op === 'or' ? used.some(test) : used.every(test);
+  };
+}
+
+/** The category lines a report may show, empty ones included (Actual's reportCategoryLists). */
+function eligibleCategories(def: CustomReportDef, look: ReportLookups): Set<string> {
+  const conditions = def.conditions.filter((c) => !c.customName);
+  const other = conditions.some((c) => c.field !== 'category' && c.field !== 'category_group');
+  // With "or", a filter on something else can match any category.
+  const used = def.conditionsOp === 'or' && other ? [] : conditions;
+  const passes = categoryFilter(used, def.conditionsOp);
+  const ids = new Set<string>();
+  for (const g of look.groups) {
+    for (const c of g.categories) if ((def.showHiddenCategories || (!c.hidden && !g.hidden)) && passes(c, g)) ids.add(c.id);
+  }
+  const none = { id: null, name: null };
+  const uncategorized = passes(none, none);
+  // "Category is empty" leaves transfers out.
+  const transfers = categoryFilter(
+    used.map((c) => (c.field === 'category' && c.op === 'is' && c.value === null ? { field: 'category', op: 'oneOf', value: [] } : c)),
+    def.conditionsOp,
+  )(none, none);
+  const offBudget = def.showOffBudget && (ids.size > 0 || uncategorized);
+  if (def.showUncategorized && uncategorized) ids.add(OTHER);
+  if (def.showUncategorized && transfers) ids.add(TRANSFER);
+  if (offBudget) ids.add(OFF);
+  return ids;
+}
+
 /** Keys that can't collide with an id from Actual. */
 const OTHER = '\0other';
 const OFF = '\0off';
@@ -280,17 +358,19 @@ export function computeReport(def: CustomReportDef, rows: ReportRows, look: Repo
   const indexOf = new Map(keys.map((k, i) => [k, i]));
   const tally = (name: string) => new Tally(name, keys.length);
 
+  const eligible = eligibleCategories(def, look);
   const categories = new Map<string, Tally>();
   for (const g of look.groups) for (const c of g.categories) categories.set(c.id, tally(c.name));
   categories.set(OTHER, tally('Uncategorized')).set(OFF, tally('Off budget')).set(TRANSFER, tally('Transfers'));
+  for (const id of categories.keys()) if (!eligible.has(id)) categories.delete(id);
 
   const byCategory = !['Payee', 'Account', 'Group', 'CategoryGroup'].includes(def.groupBy);
   const byGroup = def.groupBy === 'Group' || def.groupBy === 'CategoryGroup';
   const lines = new Map<string, Tally>();
   if (byCategory) for (const [id, t] of categories) lines.set(id, t);
   else if (byGroup) {
-    for (const g of look.groups) lines.set(g.id, tally(g.name));
-    lines.set(UNCATEGORIZED_GROUP, tally('Uncategorized & Off budget'));
+    for (const g of look.groups) if (g.categories.some((c) => eligible.has(c.id))) lines.set(g.id, tally(g.name));
+    if ([OTHER, OFF, TRANSFER].some((k) => eligible.has(k))) lines.set(UNCATEGORIZED_GROUP, tally('Uncategorized & Off budget'));
   } else for (const p of def.groupBy === 'Payee' ? look.payees : look.accounts) lines.set(p.id, tally(p.name));
 
   const overall = tally('Total');
@@ -299,7 +379,8 @@ export function computeReport(def: CustomReportDef, rows: ReportRows, look: Repo
       if (!def.showHiddenCategories && !(r.categoryHidden === false && r.categoryGroupHidden === false)) continue;
       if (!def.showOffBudget && r.accountOffBudget !== false) continue;
       if (!def.showUncategorized && r.category === null && r.accountOffBudget !== true) continue;
-      const i = indexOf.get(def.interval === 'Weekly' ? weekStart(r.date, look.firstDayOfWeek) : r.date);
+      const bucket = def.interval === 'Weekly' ? weekStart(r.date, look.firstDayOfWeek) : def.interval === 'Quarterly' ? quarterOf(r.date) : r.date;
+      const i = indexOf.get(bucket);
       if (i === undefined) continue;
 
       const budgeted = !!r.category && !r.accountOffBudget;
@@ -329,7 +410,7 @@ export function computeReport(def: CustomReportDef, rows: ReportRows, look: Repo
   const childrenOf = (groupId: string): Tally[] => {
     const ids = groupId === UNCATEGORIZED_GROUP ? [OTHER, TRANSFER, OFF] : (look.groups.find((g) => g.id === groupId)?.categories.map((c) => c.id) ?? []);
     return ids
-      .map((id) => categories.get(id)!)
+      .flatMap((id) => categories.get(id) ?? [])
       .filter(visible)
       .sort(order);
   };
@@ -361,6 +442,7 @@ export function computeReport(def: CustomReportDef, rows: ReportRows, look: Repo
     start: fullDay(start),
     end: end.length === 7 ? lastDay(end) : end,
     filtered: def.conditions.some((c) => !c.customName),
+    dateFiltered: def.conditions.some((c) => !c.customName && c.field === 'date'),
     total,
     intervals,
     lines:

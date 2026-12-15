@@ -573,7 +573,7 @@ const SAMPLE_REPORTS: { id: string; name: string; summary: string; unsupported: 
 ];
 
 function sampleReport(id: string, months: string[]): CustomReportResult {
-  const base = { id, name: SAMPLE_REPORTS.find((r) => r.id === id)?.name ?? id, interval: 'Monthly', start: `${months[0]}-01`, end: `${months.at(-1)}-28`, filtered: false };
+  const base = { id, name: SAMPLE_REPORTS.find((r) => r.id === id)?.name ?? id, interval: 'Monthly', start: `${months[0]}-01`, end: `${months.at(-1)}-28`, filtered: false, dateFiltered: false };
   const label = (m: string) => `${new Date(`${m}-15`).toLocaleString('en-US', { month: 'short' })} ’${m.slice(2, 4)}`;
   const make = (lines: [string, number][], wave: number) => lines.map(([name, v], n) => {
     const perInterval = months.map((_, i) => Math.round(v * (1 + wave * Math.sin(i * 1.3 + n))));

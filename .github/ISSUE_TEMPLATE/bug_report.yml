@@ -12,7 +12,7 @@ body:
     attributes:
       label: Actual version
       description: Shown at the bottom of Actual's login screen, or in Settings.
-      placeholder: e.g. 26.10.0
+      placeholder: e.g. 26.12.0
     validations:
       required: true
   - type: input

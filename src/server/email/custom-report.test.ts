@@ -3,7 +3,7 @@ import { sampleReport, sampleRow } from '../testing.js';
 import { computeReport, reportIntervals, reportRange, unsupportedReason, type ReportLookups, type ReportRow } from './custom-report.js';
 import { topLines } from './render.js';
 
-// Made-up numbers. The rules come from Actual's own report code (v26.10.0).
+// Made-up numbers. The rules come from Actual's own report code (v26.12.0).
 const TODAY = '2026-12-14'; // a Monday
 const look: ReportLookups = {
   groups: [
@@ -55,6 +55,7 @@ describe('report dates', () => {
     expect(reportIntervals('Weekly', '2026-12-01', '2026-12-14', 0)).toEqual(['2026-11-29', '2026-12-06', '2026-12-13']);
     expect(reportIntervals('Daily', '2026-12-30', '2027-01-01', 0)).toEqual(['2026-12-30', '2026-12-31', '2027-01-01']);
     expect(reportIntervals('Yearly', '2025-11-20', '2026-02-01', 0)).toEqual(['2025', '2026']);
+    expect(reportIntervals('Quarterly', '2025-11-20', '2026-04-01', 0)).toEqual(['2025-10', '2026-01', '2026-04']);
   });
 });
 
@@ -118,6 +119,22 @@ describe('report numbers', () => {
     const run = (o: object) => lines(computeReport(sampleReport({ groupBy: 'Payee', ...o }), { assets: [], debts }, { ...look, payees: [...look.payees, { id: 'p-x', name: 'Aardvark' }] }, TODAY));
     expect(run({ showEmpty: true, sortBy: 'name' })).toEqual([['Aardvark', 0], ['Cafe', 300], ['Corner Market', 100]]);
     expect(run({ sortBy: 'asc' })).toEqual([['Corner Market', 100], ['Cafe', 300]]);
+  });
+
+  it('adds months up into quarters', () => {
+    const debts = [groc({ date: '2026-10', amount: -100 }), groc({ date: '2026-11', amount: -50 }), groc({ date: '2026-09', amount: -7 })];
+    const r = computeReport(sampleReport({ interval: 'Quarterly', dateRange: 'Last 3 months' }), { assets: [], debts }, look, TODAY);
+    expect(r.intervals).toEqual([{ label: 'Q3 ’26', value: 7 }, { label: 'Q4 ’26', value: 150 }]);
+  });
+
+  it('shows empty categories only when the filters allow them', () => {
+    const run = (conditions: object[], o: object = {}) => lines(computeReport(sampleReport({ showEmpty: true, conditions, ...o }), { assets: [], debts: [] }, look, TODAY)).map(([n]) => n);
+    expect(run([{ field: 'category', op: 'oneOf', value: ['c-groc', 'c-rent'] }])).toEqual(['Groceries', 'Rent']);
+    expect(run([{ field: 'category_group', op: 'is', value: 'g-food' }], { groupBy: 'Group' })).toEqual(['Food']);
+    expect(run([{ field: 'category', op: 'contains', value: 'DÍN' }])).toEqual(['Dining out']);
+    // With "or", the payee filter can match any category.
+    expect(run([{ field: 'category', op: 'is', value: 'c-groc' }, { field: 'payee', op: 'is', value: 'p-cafe' }], { conditionsOp: 'or' })).toHaveLength(6);
+    expect(run([], { showUncategorized: false })).toEqual(['Groceries', 'Dining out', 'Rent', 'Pay']);
   });
 
   it('refuses what it can’t work out', () => {

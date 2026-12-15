@@ -383,13 +383,13 @@ export class ActualApiSource implements BudgetSource {
     return this.serialized(async () => {
       const api = await this.connected();
       // Queried rather than read with getCategoryGroups, for the sort order and hidden ones.
-      const groups = await rows<{ id: string; name: string; is_income: boolean; sort_order: number | null }>(
+      const groups = await rows<{ id: string; name: string; is_income: boolean; hidden: boolean; sort_order: number | null }>(
         api,
-        api.q('category_groups').select(['id', 'name', 'is_income', 'sort_order']),
+        api.q('category_groups').select(['id', 'name', 'is_income', 'hidden', 'sort_order']),
       );
-      const categories = await rows<{ id: string; name: string; group: string; sort_order: number | null }>(
+      const categories = await rows<{ id: string; name: string; group: string; hidden: boolean; sort_order: number | null }>(
         api,
-        api.q('categories').select(['id', 'name', 'group', 'sort_order']),
+        api.q('categories').select(['id', 'name', 'group', 'hidden', 'sort_order']),
       );
       const byOrder = (a: { id: string; sort_order: number | null }, b: { id: string; sort_order: number | null }) =>
         (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.id.localeCompare(b.id);
@@ -407,7 +407,8 @@ export class ActualApiSource implements BudgetSource {
           .map((g) => ({
             id: g.id,
             name: g.name,
-            categories: categories.filter((c) => c.group === g.id).sort(byOrder).map((c) => ({ id: c.id, name: c.name })),
+            hidden: g.hidden,
+            categories: categories.filter((c) => c.group === g.id).sort(byOrder).map((c) => ({ id: c.id, name: c.name, hidden: c.hidden })),
           })),
         payees: payees.map((p) => ({ id: p.id, name: p.name })),
         accounts: accounts.map((a) => ({ id: a.id, name: a.name })),
@@ -424,7 +425,7 @@ export class ActualApiSource implements BudgetSource {
       const conditions = report.conditions.filter((c) => !c.customName);
       const { filters } = await this.channel!.send('make-filters-from-conditions', { conditions });
       // The same query as Actual's Reports page (makeQuery.ts).
-      const unit = report.interval === 'Monthly' ? '$month' : report.interval === 'Yearly' ? '$year' : '$day';
+      const unit = report.interval === 'Monthly' || report.interval === 'Quarterly' ? '$month' : report.interval === 'Yearly' ? '$year' : '$day';
       const bucket = { [unit]: '$date' };
       const read = (amount: object) =>
         rows<ReportRow>(
