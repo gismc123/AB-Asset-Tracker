@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ActivityLine } from '../actual.js';
 import { reportHtml, reportSubject, reportText } from './render.js';
+import type { CustomReportData } from './custom-report.js';
 import { budgetVerdict, buildReport, classify, reportMonths, type ReportInput } from './report.js';
 
 // Made-up numbers throughout.
@@ -162,6 +163,19 @@ describe('rendering', () => {
     expect(html).toContain('Kids&#39; &lt;i&gt;stuff&lt;/i&gt;');
     expect(html).toContain('href="https://budget.example.com/?a=1&amp;b=&quot;2&quot;"');
     expect(html).toContain('Good morning, Sam &lt;b&gt;');
+  });
+
+  it('stays under the size where Gmail cuts an email off, with the most reports allowed', () => {
+    const intervals = Array.from({ length: 36 }, (_, i) => ({ label: `Jan ’${i}`, value: 1_234_567 }));
+    const report: CustomReportData = {
+      id: 'r', name: 'A custom report with a long name', balanceType: 'Payment', groupBy: 'Category', interval: 'Monthly', overTime: true,
+      rangeName: 'All time', start: '2024-01-01', end: '2026-12-31', filtered: true, total: 44_444_412, intervals,
+      lines: Array.from({ length: 30 }, (_, i) => ({ name: `Category number ${i}`, value: 1_481_480, perInterval: intervals.map(() => 41_152) })),
+    };
+    const html = reportHtml(buildReport(input({ customReports: Array.from({ length: 8 }, () => ({ ok: true as const, report })) })));
+    expect(Buffer.byteLength(html)).toBeLessThan(102 * 1024);
+    expect(html).toContain('23 more');
+    expect(html).toContain('the latest 24 of 36 months');
   });
 
   it('has a dated subject and a plain-text copy', () => {

@@ -4,8 +4,9 @@ import { createApp } from '../app.js';
 import { exportBackup, restoreBackup } from '../backup.js';
 import { Store } from '../db.js';
 import { TrackerService } from '../service.js';
-import { FakeSource, SAMPLE_SETUP } from '../testing.js';
+import { FakeSource, SAMPLE_SETUP, sampleReport, sampleRow } from '../testing.js';
 import type { Mailer, OutgoingEmail, SmtpConfig } from './mailer.js';
+import type { CustomReportDef } from './custom-report.js';
 import { gatherReport } from './report.js';
 import { EmailService } from './service.js';
 import { DEFAULT_SETTINGS, EmailSettingsError, EmailStore, parseSettings } from './settings.js';
@@ -24,6 +25,7 @@ const FORM = {
   greetingName: 'Sam',
   budgetUrl: 'https://budget.example.com',
   watchedCategories: ['cat-utilities'],
+  customReports: [] as string[],
 };
 
 class FakeMailer implements Mailer {
@@ -56,6 +58,8 @@ describe('email settings', () => {
       { days: [7] },
       { time: '9am' },
       { budgetUrl: 'javascript:alert(1)' },
+      { customReports: [1] },
+      { customReports: Array.from({ length: 9 }, (_, i) => `r${i}`) },
       { greetingName: 'Sam\r\nBcc: someone@example.com' },
       { enabled: true, recipients: [] },
       { enabled: true, days: [] },
@@ -126,7 +130,8 @@ describe('email over HTTP', () => {
       store: new EmailStore(store.db),
       mailer,
       gather: (s) =>
-        gatherReport({ source, holdings: () => service.holdings(), today: '2026-12-10', greetingName: s.greetingName, budgetUrl: s.budgetUrl, watchedCategories: s.watchedCategories }),
+        gatherReport({ source, holdings: () => service.holdings(), today: '2026-12-10', greetingName: s.greetingName, budgetUrl: s.budgetUrl, watchedCategories: s.watchedCategories, customReports: s.customReports }),
+      customReports: () => source.getCustomReports(),
       timeZone: 'Etc/UTC',
       now: () => new Date((now += 60_000)),
       log: () => undefined,
@@ -153,6 +158,7 @@ describe('email over HTTP', () => {
     expect((await request(app).get(`${API}/email`)).status).toBe(401);
     expect((await request(app).put(`${API}/email`).send(FORM)).status).toBe(401);
     expect((await request(app).get(`${API}/email/preview`)).status).toBe(401);
+    expect((await request(app).get(`${API}/email/reports`)).status).toBe(401);
     expect((await request(app).post(`${API}/email/test`)).status).toBe(401);
     expect((await request(app).post(`${API}/email/send`)).status).toBe(401);
   });
@@ -204,6 +210,28 @@ describe('email over HTTP', () => {
     expect(mailer.sent[1]!.message.text).toContain('Utilities: $42.00');
     const status = await authed(request(app).get(`${API}/email`));
     expect(status.body.lastRun).toMatchObject({ ok: true, message: 'Sent to one@example.com, two@example.com' });
+  });
+
+  it('lists the custom reports in Actual and puts the picked ones in the email, in order', async () => {
+    const def = (id: string, name: string, over: Partial<CustomReportDef> = {}) => sampleReport({ id, name, ...over });
+    source.customReports = [def('a', 'Alpha'), def('b', 'Beta <b>'), def('c', 'Budgeted one', { balanceType: 'Budgeted' }), def('d', 'Broken')];
+    const rows = { assets: [], debts: [sampleRow({ date: '2026-12', category: 'cat-utilities', amount: -4_200 })] };
+    source.reportRows = { a: rows, b: rows };
+
+    const list = await authed(request(app).get(`${API}/email/reports`));
+    expect(list.body[0]).toEqual({ id: 'a', name: 'Alpha', summary: 'Payment by Category, This month', unsupported: null });
+    expect(list.body[2].unsupported).toMatch(/budgeted amounts/);
+
+    const saved = await authed(request(app).put(`${API}/email`).send({ ...FORM, customReports: ['b', 'a', 'c', 'd', 'deleted'] }));
+    expect(saved.body.settings.customReports).toEqual(['b', 'a', 'c', 'd', 'deleted']);
+    const { html, text } = (await authed(request(app).get(`${API}/email/preview`))).body;
+    expect(html.indexOf('Beta &lt;b&gt;')).toBeGreaterThan(0);
+    expect(html.indexOf('Beta &lt;b&gt;')).toBeLessThan(html.indexOf('Alpha'));
+    expect(text).toContain('ALPHA\n  This month, Dec 1, 2026 to Dec 31, 2026\n  Payments: $42.00\n    Utilities: $42.00');
+    // One that can't be worked out says so and doesn't stop the rest.
+    expect(text).toContain('BUDGETED ONE\n  Not shown because it shows budgeted amounts');
+    expect(text).toMatch(/BROKEN\n {2}Not shown because/);
+    expect(html).toContain('A report you picked is no longer in Actual');
   });
 
   it('says why sending failed and records it', async () => {

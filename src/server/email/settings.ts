@@ -34,6 +34,8 @@ export interface EmailSettings {
   budgetUrl: string;
   /** Actual category ids to list on their own, such as dining out or hobbies. */
   watchedCategories: string[];
+  /** Ids of custom reports saved in Actual to include, in the order to show them. */
+  customReports: string[];
 }
 
 export interface EmailRun {
@@ -62,6 +64,7 @@ export const DEFAULT_SETTINGS: EmailSettings = {
   greetingName: '',
   budgetUrl: '',
   watchedCategories: [],
+  customReports: [],
 };
 
 /** A problem with what was entered, in words for the settings screen. */
@@ -69,6 +72,8 @@ export class EmailSettingsError extends Error {}
 
 const MAX_RECIPIENTS = 20;
 const MAX_WATCHED = 50;
+/** Keeps the email a sensible length; Gmail cuts off long ones. */
+export const MAX_CUSTOM_REPORTS = 8;
 /** Deliberately simple: one @, no spaces or brackets, a dot in the domain. The mail server has the last word. */
 const EMAIL = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]+$/;
 const HOST = /^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$|^\[[0-9A-Fa-f:.]+\]$/;
@@ -156,6 +161,13 @@ export function parseSettings(body: unknown, current: EmailSettings): SettingsIn
   }
   if (watchedIn.length > MAX_WATCHED) throw new EmailSettingsError(`At most ${MAX_WATCHED} watched categories`);
 
+  const reportsIn = b.customReports ?? [];
+  if (!Array.isArray(reportsIn) || reportsIn.some((c) => typeof c !== 'string' || !c || c.length > 200)) {
+    throw new EmailSettingsError('Reports from Actual must be a list of report ids');
+  }
+  const customReports = [...new Set(reportsIn as string[])];
+  if (customReports.length > MAX_CUSTOM_REPORTS) throw new EmailSettingsError(`At most ${MAX_CUSTOM_REPORTS} reports from Actual`);
+
   if (b.enabled !== undefined && typeof b.enabled !== 'boolean') throw new EmailSettingsError('enabled must be true or false');
   const enabled = b.enabled === true;
 
@@ -170,6 +182,7 @@ export function parseSettings(body: unknown, current: EmailSettings): SettingsIn
     greetingName,
     budgetUrl,
     watchedCategories: [...new Set(watchedIn as string[])],
+    customReports,
   };
   if (enabled) {
     const missing = missingForSending(settings);
@@ -202,6 +215,7 @@ interface Row {
   greeting_name: string;
   budget_url: string;
   watched_categories: string;
+  custom_reports: string;
   last_run_at: string | null;
   last_run_ok: number | null;
   last_run_message: string | null;
@@ -239,6 +253,7 @@ export class EmailStore {
       greetingName: r.greeting_name,
       budgetUrl: r.budget_url,
       watchedCategories: jsonList<string>(r.watched_categories, []),
+      customReports: jsonList<string>(r.custom_reports, []),
     };
   }
 
@@ -248,13 +263,13 @@ export class EmailStore {
       this.db
         .prepare(
           `INSERT INTO email_report (id, enabled, smtp_host, smtp_port, smtp_security, smtp_user, from_address, recipients, days,
-                                     send_time, greeting_name, budget_url, watched_categories, updated_at)
-           VALUES (1, @enabled, @host, @port, @security, @user, @from, @recipients, @days, @time, @greetingName, @budgetUrl, @watched, @now)
+                                     send_time, greeting_name, budget_url, watched_categories, custom_reports, updated_at)
+           VALUES (1, @enabled, @host, @port, @security, @user, @from, @recipients, @days, @time, @greetingName, @budgetUrl, @watched, @reports, @now)
            ON CONFLICT (id) DO UPDATE SET enabled = excluded.enabled, smtp_host = excluded.smtp_host, smtp_port = excluded.smtp_port,
              smtp_security = excluded.smtp_security, smtp_user = excluded.smtp_user, from_address = excluded.from_address,
              recipients = excluded.recipients, days = excluded.days, send_time = excluded.send_time,
              greeting_name = excluded.greeting_name, budget_url = excluded.budget_url,
-             watched_categories = excluded.watched_categories, updated_at = excluded.updated_at`,
+             watched_categories = excluded.watched_categories, custom_reports = excluded.custom_reports, updated_at = excluded.updated_at`,
         )
         .run({
           enabled: s.enabled ? 1 : 0,
@@ -269,6 +284,7 @@ export class EmailStore {
           greetingName: s.greetingName,
           budgetUrl: s.budgetUrl,
           watched: JSON.stringify(s.watchedCategories),
+          reports: JSON.stringify(s.customReports),
           now: new Date().toISOString(),
         });
       if (password === '') this.db.prepare(`DELETE FROM email_secret WHERE id = 1`).run();

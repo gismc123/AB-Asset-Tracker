@@ -1,4 +1,5 @@
 import { HttpError } from '../service.js';
+import { unsupportedReason, type CustomReportDef } from './custom-report.js';
 import { describeSmtpError, type Mailer, type OutgoingEmail } from './mailer.js';
 import { reportHtml, reportSubject, reportText } from './render.js';
 import type { ReportData } from './report.js';
@@ -11,11 +12,23 @@ export interface RenderedReport {
   text: string;
 }
 
+/** A custom report saved in Actual, for the picker. */
+export interface ReportChoice {
+  id: string;
+  name: string;
+  /** What it shows, such as "Payment by Category, Last 6 months". */
+  summary: string;
+  /** Why it can't be in the email; null when it can. */
+  unsupported: string | null;
+}
+
 export interface EmailServiceDeps {
   store: EmailStore;
   mailer: Mailer;
   /** Read the report's numbers for these settings. */
   gather(settings: EmailSettings): Promise<ReportData>;
+  /** The custom reports saved in Actual. */
+  customReports(): Promise<CustomReportDef[]>;
   timeZone: string;
   now?: () => Date;
   log?: (message: string) => void;
@@ -70,6 +83,15 @@ export class EmailService {
     }
     this.scheduler.refresh();
     return this.status();
+  }
+
+  async reportChoices(): Promise<ReportChoice[]> {
+    return (await this.deps.customReports()).map((r) => ({
+      id: r.id,
+      name: r.name,
+      summary: `${r.balanceType} by ${r.groupBy === 'CategoryGroup' ? 'Category and group' : r.groupBy}, ${r.isDateStatic ? `${r.startDate} to ${r.endDate}` : r.dateRange}`,
+      unsupported: unsupportedReason(r),
+    }));
   }
 
   async preview(): Promise<RenderedReport> {

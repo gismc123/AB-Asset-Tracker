@@ -1,6 +1,8 @@
 import { daysInMonth, parseISODate, type Cents, type ISODate } from '../../engine/index.js';
 import type { ActivityLine, BudgetAccount, BudgetMonth, BudgetSource } from '../actual.js';
 import type { LoanType } from '../db.js';
+import { SourceUnavailable } from '../source-error.js';
+import { computeReport, reportRange, unsupportedReason, type CustomReportResult } from './custom-report.js';
 
 /**
  * The email report's numbers. `gatherReport` reads them (from Actual, and
@@ -48,6 +50,10 @@ export interface ReportInput {
   watched: { id: string; name: string }[];
   /** Watched category ids no longer in the budget. */
   missingWatched: number;
+  /** The picked custom reports from Actual, worked out, in the order chosen. */
+  customReports?: CustomReportResult[];
+  /** Picked custom reports that were deleted in Actual. */
+  missingReports?: number;
 }
 
 export type BudgetVerdict = 'onTrack' | 'ahead' | 'over' | 'noBudget';
@@ -86,6 +92,7 @@ export interface ReportData {
   /** The last three whole months, then this month so far. */
   months: { month: string; income: Cents; spent: Cents; saved: Cents; soFar: boolean }[];
   watched: { name: string; thisMonth: Cents; /** Average of the three whole months before. */ average: Cents }[];
+  customReports: CustomReportResult[];
   notes: string[];
 }
 
@@ -193,7 +200,11 @@ export function buildReport(input: ReportInput): ReportData {
     notes.push("This month's budget couldn't be read from Actual.");
   }
   if (input.missingWatched) {
-    notes.push(`${input.missingWatched === 1 ? 'A watched category is' : `${input.missingWatched} watched categories are`} no longer in the budget. Pick again in Settings.`);
+    notes.push(`${input.missingWatched === 1 ? 'A watched category is' : `${input.missingWatched} watched categories are`} no longer in the budget. Pick again on the Email report screen.`);
+  }
+
+  if (input.missingReports) {
+    notes.push(`${input.missingReports === 1 ? 'A report you picked is' : `${input.missingReports} reports you picked are`} no longer in Actual. Pick again on the Email report screen.`);
   }
 
   return {
@@ -221,6 +232,7 @@ export function buildReport(input: ReportInput): ReportData {
       const past = months.slice(0, -1).map((m) => perMonth?.get(m) ?? 0);
       return { name: w.name, thisMonth: perMonth?.get(thisMonth) ?? 0, average: Math.round(past.reduce((s, v) => s + v, 0) / past.length) };
     }),
+    customReports: input.customReports ?? [],
     notes,
   };
 }
@@ -233,6 +245,35 @@ export interface GatherDeps {
   greetingName: string;
   budgetUrl: string;
   watchedCategories: readonly string[];
+  customReports?: readonly string[];
+}
+
+/**
+ * Work out the picked custom reports. One that can't be worked out says so
+ * in its place, so it never shows wrong numbers or holds up the email.
+ */
+export async function gatherCustomReports(source: BudgetSource, ids: readonly string[], today: ISODate): Promise<{ reports: CustomReportResult[]; missing: number }> {
+  if (!ids.length) return { reports: [], missing: 0 };
+  const saved = new Map((await source.getCustomReports()).map((r) => [r.id, r]));
+  const picked = ids.flatMap((id) => saved.get(id) ?? []);
+  const lookups = picked.length ? await source.getReportLookups() : null;
+  const reports: CustomReportResult[] = [];
+  for (const def of picked) {
+    const reason = unsupportedReason(def);
+    if (reason) {
+      reports.push({ ok: false, name: def.name, reason });
+      continue;
+    }
+    try {
+      const rows = await source.getReportRows(def, ...reportRange(def, lookups!, today));
+      reports.push({ ok: true, report: computeReport(def, rows, lookups!, today) });
+    } catch (e) {
+      if (e instanceof SourceUnavailable) throw e;
+      console.warn(`[asset-tracker] the email couldn't work out a report from Actual: ${(e as Error).message}`);
+      reports.push({ ok: false, name: def.name, reason: 'something in it couldn’t be read from Actual' });
+    }
+  }
+  return { reports, missing: ids.length - picked.length };
 }
 
 /** Read everything the report needs. Throws when Actual can't be reached (the report is mostly Actual's numbers). */
@@ -250,6 +291,7 @@ export async function gatherReport(deps: GatherDeps): Promise<ReportData> {
   const groups = deps.watchedCategories.length ? await source.getCategories() : [];
   const names = new Map(groups.flatMap((g) => g.categories.map((c) => [c.id, c.name] as const)));
   const watched = deps.watchedCategories.flatMap((id) => (names.has(id) ? [{ id, name: names.get(id)! }] : []));
+  const custom = await gatherCustomReports(source, deps.customReports ?? [], today);
   return buildReport({
     today,
     generatedAt: deps.now ?? new Date(),
@@ -261,5 +303,7 @@ export async function gatherReport(deps: GatherDeps): Promise<ReportData> {
     holdings: await deps.holdings(),
     watched,
     missingWatched: deps.watchedCategories.length - watched.length,
+    customReports: custom.reports,
+    missingReports: custom.missing,
   });
 }

@@ -44,7 +44,9 @@ function main() {
         greetingName: s.greetingName,
         budgetUrl: s.budgetUrl,
         watchedCategories: s.watchedCategories,
+        customReports: s.customReports,
       }),
+    customReports: () => source.getCustomReports(),
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   });
   const app = createApp({

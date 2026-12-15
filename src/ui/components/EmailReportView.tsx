@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { CategoryGroup, EmailSettingsInput, EmailStatus, RenderedReport, SmtpSecurity, TrackerClient } from '../api.js';
+import type { CategoryGroup, EmailSettingsInput, EmailStatus, RenderedReport, ReportChoice, SmtpSecurity, TrackerClient } from '../api.js';
 
 interface Props {
   client: TrackerClient;
@@ -28,6 +28,7 @@ interface Form {
   greetingName: string;
   budgetUrl: string;
   watchedCategories: string[];
+  customReports: string[];
 }
 
 function toForm(s: EmailStatus['settings']): Form {
@@ -46,6 +47,7 @@ function toForm(s: EmailStatus['settings']): Form {
     greetingName: s.greetingName,
     budgetUrl: s.budgetUrl,
     watchedCategories: s.watchedCategories,
+    customReports: s.customReports,
   };
 }
 
@@ -69,8 +71,14 @@ function toInput(f: Form, enabled = f.enabled): EmailSettingsInput {
     greetingName: f.greetingName.trim(),
     budgetUrl: f.budgetUrl.trim(),
     watchedCategories: f.watchedCategories,
+    customReports: f.customReports,
   };
 }
+
+/** The server's limit (MAX_CUSTOM_REPORTS). */
+const MAX_REPORTS = 8;
+/** Gmail hides the end of an email bigger than this. */
+const GMAIL_LIMIT = 102 * 1024;
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -81,6 +89,8 @@ export function EmailReportView({ client }: Props) {
   const [form, setForm] = useState<Form | null>(null);
   const [groups, setGroups] = useState<CategoryGroup[] | null>(null);
   const [groupsError, setGroupsError] = useState<string | null>(null);
+  const [reports, setReports] = useState<ReportChoice[] | null>(null);
+  const [reportsError, setReportsError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -94,6 +104,7 @@ export function EmailReportView({ client }: Props) {
       },
       (e: Error) => setError(e.message),
     );
+    client.emailReports().then(setReports, (e: Error) => setReportsError(e.message));
     client.categories().then(setGroups, (e: Error) => setGroupsError(e.message));
   }, [client]);
 
@@ -140,6 +151,11 @@ export function EmailReportView({ client }: Props) {
   const toggleDay = (d: number) => set('days')(form.days.includes(d) ? form.days.filter((x) => x !== d) : [...form.days, d].sort());
   const toggleCategory = (id: string) =>
     set('watchedCategories')(form.watchedCategories.includes(id) ? form.watchedCategories.filter((x) => x !== id) : [...form.watchedCategories, id]);
+
+  const toggleReport = (id: string) =>
+    set('customReports')(form.customReports.includes(id) ? form.customReports.filter((x) => x !== id) : [...form.customReports, id]);
+  const goneReports = reports ? form.customReports.filter((id) => !reports.some((r) => r.id === id)) : [];
+  const previewSize = preview ? new Blob([preview.html]).size : 0;
 
   const last = status.lastRun;
   const saveFirst = dirty ? 'Save your changes first.' : undefined;
@@ -258,6 +274,40 @@ export function EmailReportView({ client }: Props) {
           </Field>
         </div>
         <div className="mt-field" style={{ marginTop: 14 }}>
+          <label>Reports from Actual</label>
+          <div className="hint" style={{ marginTop: 0, marginBottom: 8 }}>
+            Custom reports you saved on Actual's Reports page, up to {MAX_REPORTS}. They're shown in the order you tick them, and changes you save in
+            Actual show up in the next email.
+          </div>
+          {reportsError && <div className="mt-note warn">Couldn't load the reports from Actual: {reportsError}</div>}
+          {!reports && !reportsError && <div className="mt-empty">Loading reports…</div>}
+          {reports && !reports.length && <div className="mt-empty">No custom reports are saved in Actual yet.</div>}
+          {goneReports.length > 0 && (
+            <div className="mt-note warn" style={{ marginBottom: 8 }}>
+              {goneReports.length === 1 ? 'A report you picked is' : `${goneReports.length} reports you picked are`} no longer in Actual.{' '}
+              <button type="button" className="mt-btn small" onClick={() => set('customReports')(form.customReports.filter((id) => !goneReports.includes(id)))}>
+                Remove
+              </button>
+            </div>
+          )}
+          {reports?.map((r) => {
+            const place = form.customReports.indexOf(r.id);
+            const full = place < 0 && form.customReports.length >= MAX_REPORTS;
+            return (
+              <label key={r.id} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontWeight: 400, padding: '4px 0' }}>
+                <input type="checkbox" checked={place >= 0} disabled={place < 0 && (full || !!r.unsupported)} onChange={() => toggleReport(r.id)} />
+                <span>
+                  {r.name}
+                  {place >= 0 && form.customReports.length > 1 ? ` (${place + 1})` : ''}
+                  <span className="hint" style={{ display: 'block', marginTop: 0 }}>
+                    {r.unsupported ? `Can't be emailed: ${r.unsupported}.` : r.summary}
+                  </span>
+                </span>
+              </label>
+            );
+          })}
+        </div>
+        <div className="mt-field" style={{ marginTop: 14 }}>
           <label>Watched categories</label>
           <div className="hint" style={{ marginTop: 0, marginBottom: 8 }}>
             Listed on their own with this month's spending next to the monthly average, for spending you want to keep an eye on.
@@ -348,6 +398,11 @@ export function EmailReportView({ client }: Props) {
             </button>
           </div>
           <p className="mt-sub">This is the email as it would go out now, with the saved settings. Nothing was sent.</p>
+          {previewSize > GMAIL_LIMIT && (
+            <div className="mt-note warn" style={{ marginBottom: 10 }}>
+              This email is {Math.round(previewSize / 1024)} KB. Gmail hides the end of emails over 102 KB behind a link, so consider picking fewer reports.
+            </div>
+          )}
           {/* sandbox with no permissions: the email's HTML can't run scripts or reach the page. */}
           <iframe title="Email preview" sandbox="" srcDoc={preview.html} style={{ width: '100%', height: 900, border: '1px solid var(--border)', borderRadius: 8, background: '#fff' }} />
         </div>

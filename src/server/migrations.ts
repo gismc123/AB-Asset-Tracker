@@ -380,6 +380,15 @@ export const MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    version: 11,
+    description: 'Email report: custom reports saved in Actual',
+    up(db) {
+      if (!columns(db, 'email_report').includes('custom_reports')) {
+        db.exec(`ALTER TABLE email_report ADD COLUMN custom_reports TEXT NOT NULL DEFAULT '[]'`);
+      }
+    },
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS.at(-1)!.version;

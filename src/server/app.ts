@@ -280,6 +280,9 @@ export function createApp(deps: AppDeps) {
   api.put('/email', (req, res) => {
     res.json(email().save(req.body));
   });
+  api.get('/email/reports', async (_req, res) => {
+    res.json(await email().reportChoices());
+  });
   api.get('/email/preview', async (_req, res) => {
     res.set('Cache-Control', 'no-store');
     res.json(await email().preview());

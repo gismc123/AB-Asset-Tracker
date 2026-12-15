@@ -42,6 +42,7 @@ const JSON_COLUMNS: [table: string, column: string][] = [
   ['email_report', 'recipients'],
   ['email_report', 'days'],
   ['email_report', 'watched_categories'],
+  ['email_report', 'custom_reports'],
 ];
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);

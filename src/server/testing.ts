@@ -1,4 +1,5 @@
 import type { ISODate, LoanSetup } from '../engine/index.js';
+import type { CustomReportDef, ReportLookups, ReportRow, ReportRows } from './email/custom-report.js';
 import {
   SourceUnavailable,
   type ActivityLine,
@@ -77,6 +78,32 @@ export class FakeSource implements BudgetSource {
   /** Budget months for the email report, by `YYYY-MM`. A missing month fails like Actual would. */
   budgetMonths: Record<string, Omit<BudgetMonth, 'month'>> = {};
 
+  /** Custom reports saved in Actual, and the rows Actual would return for each, by report id. A missing id fails. */
+  customReports: CustomReportDef[] = [];
+  reportRows: Record<string, ReportRows> = {};
+
+  async getCustomReports(): Promise<CustomReportDef[]> {
+    if (this.down) throw new SourceUnavailable('Could not load the budget from Actual: network-failure');
+    return this.customReports;
+  }
+
+  async getReportLookups(): Promise<ReportLookups> {
+    return {
+      groups: await this.getCategories(),
+      payees: [],
+      accounts: this.accounts.map((a) => ({ id: a.id, name: a.name })),
+      earliest: '2025-01-01',
+      latest: '2026-12-10',
+      firstDayOfWeek: 0,
+    };
+  }
+
+  async getReportRows(report: CustomReportDef): Promise<ReportRows> {
+    const rows = this.reportRows[report.id];
+    if (!rows) throw new Error('no such column');
+    return rows;
+  }
+
   status(): SourceStatus {
     return { connected: true, lastSync: '2025-01-01T00:00:00.000Z', error: null };
   }
@@ -136,3 +163,42 @@ export class FakeSource implements BudgetSource {
     this.transactions.push({ id, date, amount, category, payee: 'Sample Mortgage Servicer', account: 'Checking', notes: null, isSplitPart: false });
   }
 }
+
+/** A made-up custom report: this month's payments by category. */
+export const sampleReport = (over: Partial<CustomReportDef> = {}): CustomReportDef => ({
+  id: 'rep',
+  name: 'Sample report',
+  startDate: '2026-01-01',
+  endDate: '2026-12-31',
+  isDateStatic: false,
+  dateRange: 'This month',
+  mode: 'total',
+  groupBy: 'Category',
+  sortBy: 'desc',
+  interval: 'Monthly',
+  balanceType: 'Payment',
+  showEmpty: false,
+  showOffBudget: false,
+  showHiddenCategories: false,
+  showUncategorized: true,
+  trimIntervals: false,
+  includeCurrentInterval: true,
+  conditions: [],
+  conditionsOp: 'and',
+  ...over,
+});
+
+/** A made-up summed row, as Actual's query returns it. */
+export const sampleRow = (over: Partial<ReportRow> = {}): ReportRow => ({
+  date: '2026-12',
+  category: null,
+  categoryHidden: false,
+  categoryGroup: null,
+  categoryGroupHidden: false,
+  account: 'chk',
+  accountOffBudget: false,
+  payee: null,
+  transferAccount: null,
+  amount: 0,
+  ...over,
+});

@@ -4,10 +4,10 @@ import type { Backup, RestoreResult } from '../server/backup.js';
 import type { AssetInput, AssetRecord, LoanDetails, LoanRecord, LoanType } from '../server/db.js';
 import type { BankPreview, Candidate, LoanListItem, MatchResult, StateView } from '../server/service.js';
 import type { EmailSettings, EmailStatus, SmtpSecurity } from '../server/email/settings.js';
-import type { RenderedReport } from '../server/email/service.js';
+import type { RenderedReport, ReportChoice } from '../server/email/service.js';
 import type { Resolution } from '../engine/index.js';
 
-export type { EmailSettings, EmailStatus, SmtpSecurity, RenderedReport };
+export type { EmailSettings, EmailStatus, SmtpSecurity, RenderedReport, ReportChoice };
 export type { StateView, BankPreview, Candidate, MatchResult, CategoryGroup, BudgetAccount, LoanDetails, LoanListItem, LoanRecord, LoanType, AssetRecord, Backup, RestoreResult };
 
 export class ApiError extends Error {
@@ -142,6 +142,8 @@ export interface TrackerClient {
   /** Email report settings, last run and next scheduled send. */
   email(): Promise<EmailStatus>;
   saveEmail(input: EmailSettingsInput): Promise<EmailStatus>;
+  /** Custom reports saved in Actual that can be picked for the email. */
+  emailReports(): Promise<ReportChoice[]>;
   /** The report as it would be emailed now. Sends nothing. */
   previewEmail(): Promise<RenderedReport>;
   testEmail(): Promise<{ to: string[] }>;
@@ -245,6 +247,7 @@ export function createClient(base = '/asset-tracker-api', getToken: () => Promis
     categories: () => call('GET', '/categories'),
     email: () => call('GET', '/email'),
     saveEmail: (input) => call('PUT', '/email', input),
+    emailReports: () => call('GET', '/email/reports'),
     previewEmail: () => call('GET', '/email/preview'),
     testEmail: () => call('POST', '/email/test'),
     sendEmail: () => call('POST', '/email/send'),

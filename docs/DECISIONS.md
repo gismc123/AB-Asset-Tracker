@@ -276,3 +276,7 @@ its own container configured through `.env`.
 - **Watched categories are picked from the budget's list and stored by id,** instead of typed names that had to match exactly. A category removed from Actual is reported in the email.
 - **Everything from Actual is HTML-escaped in the email.** Payee names come from bank imports.
 - **nodemailer 10**, the current major version; 8 has open advisories. Its file and URL access is turned off, since every message is built in the tracker.
+- **Custom reports from Actual are worked out in the tracker (you).** Actual stores a report's definition and does the math in its web app, so the API can't return the numbers. `custom-report.ts` follows that code (v26.10.0); it was compared with the real thing on one budget, 14 saved reports and 1,000 random ones, and every total, line and interval matched. Check it again when `@actual-app/api` moves to a version that changes Actual's report code.
+- **A saved report's filters are turned into a query by Actual itself,** through the `make-filters-from-conditions` message, instead of rewriting the filter rules. The message channel could also change a budget, so it stays private to `actual.ts`, typed to that one message.
+- **A report that can't be worked out says so in its place.** It never shows partial numbers, and the rest of the email still goes out.
+- **The email's charts are HTML tables and blocks, with no images.** Mail apps drop SVG and scripts and block remote images. Shared styles sit on rows and in a few classes to stay under Gmail's 102 KB.

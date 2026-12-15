@@ -35,6 +35,7 @@ import type { AssetRecord, LoanDetails, LoanRecord, StoredBankRow, StoredExtraPa
 import type { MonthView, StateView } from '../server/service.js';
 import { DEFAULT_SETTINGS, type EmailSettings, type EmailStatus } from '../server/email/settings.js';
 import { buildReport, reportMonths } from '../server/email/report.js';
+import type { CustomReportResult } from '../server/email/custom-report.js';
 import { reportHtml, reportSubject, reportText } from '../server/email/render.js';
 import { ApiError, type BudgetAccount, type Candidate, type CategoryGroup, type LoanClient, type LoanListItem, type TrackerClient } from './api.js';
 import { mountTrackerApp } from './mount.js';
@@ -563,6 +564,38 @@ class MockLoan {
   }
 }
 
+/** Made-up custom reports for the preview page. Not real numbers. */
+const SAMPLE_REPORTS: { id: string; name: string; summary: string; unsupported: string | null }[] = [
+  { id: 'r-trend', name: 'Everyday spending by month', summary: 'Payment by Category, Last 12 months', unsupported: null },
+  { id: 'r-payee', name: 'Where the money goes', summary: 'Payment by Payee, Last 3 months', unsupported: null },
+  { id: 'r-net', name: 'Net by account', summary: 'Net by Account, Year to date', unsupported: null },
+  { id: 'r-budget', name: 'Budgeted amounts', summary: 'Budgeted by Category, This month', unsupported: 'it shows budgeted amounts, which the email can’t work out yet' },
+];
+
+function sampleReport(id: string, months: string[]): CustomReportResult {
+  const base = { id, name: SAMPLE_REPORTS.find((r) => r.id === id)?.name ?? id, interval: 'Monthly', start: `${months[0]}-01`, end: `${months.at(-1)}-28`, filtered: false };
+  const label = (m: string) => `${new Date(`${m}-15`).toLocaleString('en-US', { month: 'short' })} ’${m.slice(2, 4)}`;
+  const make = (lines: [string, number][], wave: number) => lines.map(([name, v], n) => {
+    const perInterval = months.map((_, i) => Math.round(v * (1 + wave * Math.sin(i * 1.3 + n))));
+    return { name, perInterval, value: perInterval.reduce((a, b) => a + b, 0) };
+  });
+  const finish = (lines: ReturnType<typeof make>, over: { balanceType: string; groupBy: string; overTime: boolean; rangeName: string }): CustomReportResult => ({
+    ok: true,
+    report: {
+      ...base, ...over, lines: lines.sort((a, b) => b.value - a.value),
+      total: lines.reduce((s, l) => s + l.value, 0),
+      intervals: months.map((m, i) => ({ label: label(m), value: lines.reduce((s, l) => s + l.perInterval[i]!, 0) })),
+    },
+  });
+  if (id === 'r-trend') {
+    return finish(make([['Groceries', 62_000], ['Dining out', 24_500], ['Fuel', 18_000], ['Utilities', 21_300], ['Pets', 9_000], ['Clothing', 7_500], ['Gifts', 5_200], ['Hobbies', 4_100], ['Household', 3_600], ['Subscriptions', 2_900]], 0.25), { balanceType: 'Payment', groupBy: 'Category', overTime: true, rangeName: 'Last 12 months' });
+  }
+  if (id === 'r-payee') {
+    return finish(make([['Corner Market', 48_000], ['Sample Power Co', 15_400], ['City Fuel', 14_900], ['Noodle House', 9_800], ['Book Nook', 3_300]], 0.2), { balanceType: 'Payment', groupBy: 'Payee', overTime: false, rangeName: 'Last 3 months' });
+  }
+  return finish(make([['Savings', 60_000], ['Checking', 35_000], ['Credit card', -52_000]], 0.9), { balanceType: 'Net', groupBy: 'Account', overTime: false, rangeName: 'Year to date' });
+}
+
 /** A made-up email report for the preview page, built by the server's own report code. Not real numbers. */
 function mockReport(settings: EmailSettings) {
   const now = new Date();
@@ -601,13 +634,14 @@ function mockReport(settings: EmailSettings) {
       { id: 'cat-fun', name: 'Entertainment' },
     ],
     missingWatched: 0,
+    customReports: settings.customReports.map((id) => sampleReport(id, reportMonths(today, id === 'r-trend' ? 12 : 3))),
   });
   return { subject: reportSubject(data), html: reportHtml(data), text: reportText(data) };
 }
 
 function mockClient(empty: boolean): TrackerClient {
   let email: EmailStatus = {
-    settings: { ...DEFAULT_SETTINGS, greetingName: 'Sam', recipients: ['sam@example.com'], from: 'reports@example.com', smtp: { ...DEFAULT_SETTINGS.smtp, host: 'smtp.example.com' } },
+    settings: { ...DEFAULT_SETTINGS, greetingName: 'Sam', budgetUrl: 'https://budget.example.com', watchedCategories: ['cat-dining', 'cat-fun'], customReports: ['r-trend', 'r-payee', 'r-net'], recipients: ['sam@example.com'], from: 'reports@example.com', smtp: { ...DEFAULT_SETTINGS.smtp, host: 'smtp.example.com' } },
     lastRun: null,
     nextRun: null,
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -660,6 +694,7 @@ function mockClient(empty: boolean): TrackerClient {
       email = { ...email, settings: { ...input, smtp: { ...smtp, passwordSet } } };
       return later(email);
     },
+    emailReports: () => later(SAMPLE_REPORTS),
     previewEmail: () => later(mockReport(email.settings)),
     testEmail: () => Promise.reject(new ApiError(0, 'The preview has no mail server to send through.')),
     sendEmail: () => Promise.reject(new ApiError(0, 'The preview has no mail server to send through.')),

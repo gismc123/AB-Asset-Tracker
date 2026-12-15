@@ -1216,6 +1216,11 @@ What's in it:
   on track for how far into the month you are.
 - **Income and spending:** the last three months and this month so far, from
   on-budget accounts. Transfers between them are left out.
+- **Reports from Actual:** up to eight custom reports you saved on Actual's
+  Reports page, each with its total, a chart over time and its biggest
+  lines. The tracker reads the saved report each time, so changes you save
+  in Actual show up in the next email. Reports of *Budgeted* amounts, and
+  built-in cards such as Net Worth and Cash Flow, can't be picked.
 - **Watched categories:** categories you pick, such as dining out, with this
   month next to the monthly average of the three months before.
 
@@ -1228,7 +1233,7 @@ To set it up:
 2. Add the **recipients**, and pick the **days** and **time**. Times are in
    the tracker's `TZ` (see [Configuration reference](#configuration-reference)).
 3. Optionally, a name for the greeting, a link to your Actual for an
-   *Open Actual* button, and the watched categories.
+   *Open Actual* button, reports from Actual, and the watched categories.
 4. **Save**, then **Send test email** to check the mail settings, and
    **Preview** to see the report without sending it.
 5. **Save and turn on** starts the schedule. *Send report now* sends one at

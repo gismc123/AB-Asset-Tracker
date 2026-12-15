@@ -15,3 +15,7 @@ Actual gives *"out-of-sync"* or version errors in the backend log, set
 `@actual-app/api` in `package.json` to your Actual's version (shown at the
 bottom of Actual's login screen), run `./scripts/npm.sh install`, then
 `docker compose up -d`.
+
+The email report's *Reports from Actual* follow the report code of Actual
+26.10.0 and use one of its internal messages to read a report's filters. If
+a newer Actual changes either, compare a few reports with the Reports page.

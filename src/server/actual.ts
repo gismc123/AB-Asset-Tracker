@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Cents, ISODate } from '../engine/index.js';
+import type { CustomReportDef, ReportLookups, ReportRow, ReportRows } from './email/custom-report.js';
+import { SourceUnavailable } from './source-error.js';
 
 /**
  * Everything the tracker reads from Actual. This interface is intentionally
@@ -20,6 +22,12 @@ export interface BudgetSource {
   getActivity(start: ISODate, end: ISODate): Promise<ActivityLine[]>;
   /** One month of the budget (`YYYY-MM`): what was budgeted and spent, in cents. For the email report. */
   getBudgetMonth(month: string): Promise<BudgetMonth>;
+  /** The custom reports saved in Actual, by name: their definitions, not their numbers. */
+  getCustomReports(): Promise<CustomReportDef[]>;
+  /** Names, dates and settings used to work the custom reports out. */
+  getReportLookups(): Promise<ReportLookups>;
+  /** One custom report's transactions between two dates, summed by Actual, with the report's own filters applied. */
+  getReportRows(report: CustomReportDef, start: string, end: string): Promise<ReportRows>;
   status(): SourceStatus;
   /**
    * When the last try to reach Actual failed, try again so `status()` says how
@@ -114,8 +122,40 @@ const RECHECK_WAIT_MS = 4_000;
 
 type ActualApi = typeof import('@actual-app/api');
 
+/**
+ * Actual's message channel, which `init` returns. It can change a budget, so
+ * it is kept private to this file and used for one thing: turning a saved
+ * report's filters into a query with Actual's own code.
+ */
+interface ActualChannel {
+  send(name: 'make-filters-from-conditions', args: { conditions: unknown[] }): Promise<{ filters: unknown[] }>;
+}
+
+interface RawReport {
+  id: string;
+  name: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  date_static: number | null;
+  date_range: string | null;
+  mode: string | null;
+  group_by: string | null;
+  sort_by: string | null;
+  interval: string | null;
+  balance_type: string | null;
+  show_empty: number | null;
+  show_offbudget: number | null;
+  show_hidden: number | null;
+  show_uncategorized: number | null;
+  trim_intervals: number | null;
+  include_current: number | null;
+  conditions: CustomReportDef['conditions'] | null;
+  conditions_op: string | null;
+}
+
 export class ActualApiSource implements BudgetSource {
   private api: ActualApi | null = null;
+  private channel: ActualChannel | null = null;
   private queue: Promise<unknown> = Promise.resolve();
   private lastSyncAt = 0;
   /** A `checkConnection` try in progress, shared by requests that arrive meanwhile. */
@@ -174,9 +214,10 @@ export class ActualApiSource implements BudgetSource {
     fs.mkdirSync(cacheDir, { recursive: true });
     try {
       const api = await this.loadApi();
-      await api.init({ dataDir: cacheDir, serverURL: this.conn.serverURL, password: this.conn.password });
+      const channel = (await api.init({ dataDir: cacheDir, serverURL: this.conn.serverURL, password: this.conn.password })) as unknown as ActualChannel;
       await api.downloadBudget(this.conn.syncId, this.conn.budgetPassword ? { password: this.conn.budgetPassword } : {});
       this.api = api;
+      this.channel = channel;
       this.markSynced();
       return api;
     } catch (err) {
@@ -308,12 +349,120 @@ export class ActualApiSource implements BudgetSource {
     });
   }
 
+  getCustomReports(): Promise<CustomReportDef[]> {
+    return this.serialized(async () => {
+      const api = await this.connected();
+      const raw = await rows<RawReport>(api, api.q('custom_reports').select('*'));
+      return raw
+        .map((r) => ({
+          id: r.id,
+          name: r.name?.trim() || 'Untitled report',
+          startDate: r.start_date ?? '',
+          endDate: r.end_date ?? '',
+          isDateStatic: r.date_static === 1,
+          dateRange: r.date_range ?? '',
+          mode: r.mode ?? 'total',
+          groupBy: r.group_by ?? 'Category',
+          sortBy: r.sort_by ?? 'desc',
+          interval: r.interval ?? 'Monthly',
+          balanceType: r.balance_type ?? 'Payment',
+          showEmpty: r.show_empty === 1,
+          showOffBudget: r.show_offbudget === 1,
+          showHiddenCategories: r.show_hidden === 1,
+          showUncategorized: r.show_uncategorized === 1,
+          trimIntervals: r.trim_intervals === 1,
+          includeCurrentInterval: r.include_current === 1,
+          conditions: Array.isArray(r.conditions) ? r.conditions : [],
+          conditionsOp: r.conditions_op === 'or' ? ('or' as const) : ('and' as const),
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    });
+  }
+
+  getReportLookups(): Promise<ReportLookups> {
+    return this.serialized(async () => {
+      const api = await this.connected();
+      // Queried rather than read with getCategoryGroups, for the sort order and hidden ones.
+      const groups = await rows<{ id: string; name: string; is_income: boolean; sort_order: number | null }>(
+        api,
+        api.q('category_groups').select(['id', 'name', 'is_income', 'sort_order']),
+      );
+      const categories = await rows<{ id: string; name: string; group: string; sort_order: number | null }>(
+        api,
+        api.q('categories').select(['id', 'name', 'group', 'sort_order']),
+      );
+      const byOrder = (a: { id: string; sort_order: number | null }, b: { id: string; sort_order: number | null }) =>
+        (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.id.localeCompare(b.id);
+      const payees = await api.getPayees();
+      const accounts = await api.getAccounts();
+      const edge = async (order: 'asc' | 'desc') => {
+        const query = api.q('transactions').options({ splits: 'none' }).orderBy({ date: order }).select(['date']).limit(1);
+        return (await rows<{ date: string }>(api, query))[0]?.date ?? null;
+      };
+      const pref = await rows<{ value: string | null }>(api, api.q('preferences').filter({ id: 'firstDayOfWeekIdx' }).select(['value']));
+      const weekday = Number.parseInt(pref[0]?.value ?? '0', 10);
+      return {
+        groups: groups
+          .sort((a, b) => Number(a.is_income) - Number(b.is_income) || byOrder(a, b))
+          .map((g) => ({
+            id: g.id,
+            name: g.name,
+            categories: categories.filter((c) => c.group === g.id).sort(byOrder).map((c) => ({ id: c.id, name: c.name })),
+          })),
+        payees: payees.map((p) => ({ id: p.id, name: p.name })),
+        accounts: accounts.map((a) => ({ id: a.id, name: a.name })),
+        earliest: await edge('asc'),
+        latest: await edge('desc'),
+        firstDayOfWeek: weekday >= 0 && weekday <= 6 ? weekday : 0,
+      };
+    });
+  }
+
+  getReportRows(report: CustomReportDef, start: string, end: string): Promise<ReportRows> {
+    return this.serialized(async () => {
+      const api = await this.connected();
+      const conditions = report.conditions.filter((c) => !c.customName);
+      const { filters } = await this.channel!.send('make-filters-from-conditions', { conditions });
+      // The same query as Actual's Reports page (makeQuery.ts).
+      const unit = report.interval === 'Monthly' ? '$month' : report.interval === 'Yearly' ? '$year' : '$day';
+      const bucket = { [unit]: '$date' };
+      const read = (amount: object) =>
+        rows<ReportRow>(
+          api,
+          api
+            .q('transactions')
+            .filter({ [report.conditionsOp === 'or' ? '$or' : '$and']: filters })
+            .filter({ $and: [{ date: { $transform: unit, $gte: start } }, { date: { $transform: unit, $lte: end } }] })
+            .filter({ amount })
+            .groupBy([bucket, { $id: '$account' }, { $id: '$payee' }, { $id: '$category' }, { $id: '$payee.transfer_acct.id' }])
+            .select([
+              { date: bucket },
+              { category: { $id: '$category.id' } },
+              { categoryHidden: { $id: '$category.hidden' } },
+              { categoryGroup: { $id: '$category.group.id' } },
+              { categoryGroupHidden: { $id: '$category.group.hidden' } },
+              { account: { $id: '$account.id' } },
+              { accountOffBudget: { $id: '$account.offbudget' } },
+              { payee: { $id: '$payee.id' } },
+              { transferAccount: { $id: '$payee.transfer_acct.id' } },
+              { amount: { $sum: '$amount' } },
+            ]),
+        );
+      return { assets: await read({ $gt: 0 }), debts: await read({ $lt: 0 }) };
+    });
+  }
+
   async close() {
     if (this.api) await this.serialized(() => this.api!.shutdown());
   }
 }
 
-export class SourceUnavailable extends Error {}
+export { SourceUnavailable };
+
+/** Run a read-only query. */
+async function rows<T>(api: ActualApi, query: Parameters<ActualApi['aqlQuery']>[0]): Promise<T[]> {
+  return ((await api.aqlQuery(query)) as { data: T[] }).data;
+}
 
 function describe(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
