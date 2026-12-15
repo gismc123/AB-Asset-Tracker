@@ -52,7 +52,7 @@ Star it on GitHub, report bugs, or help fund it on
 In `data/` inside this folder, in a SQLite file, `asset-tracker.sqlite`. Nothing is stored in Actual.
 
 **Is any of my data sent anywhere?**
-Not unless you turn on the [email report](../README.md#email-report). The
+Not unless you set up the [email report](../README.md#email-report). The
 tracker talks to your own Actual server, has no analytics, and makes no
 other outside connections. With the email report set up, it also connects
 to the mail server you entered and sends the report to the recipients you

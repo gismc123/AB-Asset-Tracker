@@ -1230,9 +1230,11 @@ To set it up:
    port (SSL/TLS on 465 or STARTTLS on 587), your user name, password and
    From address. Gmail and iCloud need an app password, not your normal
    one; the [FAQ](docs/FAQ.md) has the settings for both.
-2. Add the **recipients**, and pick the **days** and **time**. Times are in
+2. Add the **recipients** (they get one email and can see each other's
+   addresses), and pick the **days** and **time**. Times are in
    the tracker's `TZ` (see [Configuration reference](#configuration-reference)).
-3. Optionally, a name for the greeting, a link to your Actual for an
+3. Optionally, a name for the greeting (only the name, such as *Sam*: "Good
+   morning", "afternoon" or "evening" is added for you), a link to your Actual for an
    *Open Actual* button, reports from Actual, and the watched categories.
 4. **Save**, then **Send test email** to check the mail settings, and
    **Preview** to see the report without sending it.

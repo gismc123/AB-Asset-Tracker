@@ -83,6 +83,15 @@ const GMAIL_LIMIT = 102 * 1024;
 const when = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
+/** Shows the greeting as the scheduled email will have it (same hours as the server's greeting()). */
+function greetingHint(f: Form): string {
+  const hour = Number(f.time.slice(0, 2));
+  const part = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const name = f.greetingName.trim();
+  const example = f.time ? ` Your ${f.time} email will start with: “${part}${name ? `, ${name}` : ''}”.` : '';
+  return `Type only a name, such as Sam, or leave it empty. “Good morning”, “Good afternoon” or “Good evening” is added for you, depending on when the email is sent.${example}`;
+}
+
 /** Settings for the scheduled email report: mail server, who gets it, when, and what's in it. */
 export function EmailReportView({ client }: Props) {
   const [status, setStatus] = useState<EmailStatus | null>(null);
@@ -165,8 +174,12 @@ export function EmailReportView({ client }: Props) {
       <div className="mt-card">
         <h3>Schedule</h3>
         <p className="mt-sub" style={{ marginTop: 0 }}>
-          A summary of your accounts, loans, assets, net worth, this month's budget and recent spending, emailed on the days you pick. It
-          only reads from Actual. Everything on this page is saved in the tracker, so there's nothing to add to <code>.env</code>.
+          A summary of your accounts, loans, assets, net worth, this month's budget and recent spending, plus any reports and categories you
+          pick below. While the schedule is on, it's emailed on the days and at the time you choose. It only reads from Actual.
+        </p>
+        <p className="mt-sub">
+          To set it up: fill in the mail server and recipients, <strong>Save</strong>, press <strong>Send test email</strong> at the bottom, then
+          come back here to turn the schedule on.
         </p>
         <div className="mt-row" style={{ marginTop: 10 }}>
           <span className={`mt-pill ${status.settings.enabled ? 'paid' : ''}`}>{status.settings.enabled ? 'Schedule on' : 'Schedule off'}</span>
@@ -178,7 +191,7 @@ export function EmailReportView({ client }: Props) {
             disabled={!!busy}
             onClick={() => void save(!status.settings.enabled)}
           >
-            {status.settings.enabled ? 'Turn off' : 'Save and turn on'}
+            {status.settings.enabled ? (dirty ? 'Save and turn off' : 'Turn off') : 'Save and turn on'}
           </button>
         </div>
         {last && (
@@ -191,10 +204,12 @@ export function EmailReportView({ client }: Props) {
       <div className="mt-card">
         <h3>Mail server</h3>
         <p className="mt-sub" style={{ marginTop: 0 }}>
-          The outgoing (SMTP) server of your email provider. Gmail and iCloud need an app password here, not your normal one (see the FAQ).
+          The outgoing (SMTP) server of your email provider; its help pages list these settings. For Gmail, use <code>smtp.gmail.com</code> with
+          SSL/TLS on port 465. For iCloud, use <code>smtp.mail.me.com</code> with STARTTLS on port 587. Both need an app password, which you
+          create in your Google or Apple account, not your normal password.
         </p>
         <div className="mt-form-section">
-          <Field id="email-host" label="SMTP server" hint="Like smtp.example.com">
+          <Field id="email-host" label="SMTP server" hint="Only the server's name, such as smtp.example.com. No https:// and no port.">
             <input id="mt-email-host" className="mt-input" value={form.host} autoComplete="off" onChange={(e) => set('host')(e.target.value)} />
           </Field>
           <Field id="email-security" label="Encryption">
@@ -215,7 +230,7 @@ export function EmailReportView({ client }: Props) {
           <Field
             id="email-password"
             label="Password"
-            hint={status.settings.smtp.passwordSet && !form.removePassword ? 'A password is saved. Type a new one to replace it.' : 'Kept on your server only. Never shown again and not in backups.'}
+            hint={status.settings.smtp.passwordSet && !form.removePassword ? 'A password is saved. Type a new one to replace it.' : 'Saved on your server only. It is never shown again and is left out of backups.'}
           >
             <input
               id="mt-email-password"
@@ -233,7 +248,7 @@ export function EmailReportView({ client }: Props) {
               </label>
             )}
           </Field>
-          <Field id="email-from" label="From address" hint="Most providers only accept your own address here.">
+          <Field id="email-from" label="From address" hint="The address the report is sent from. Most providers only accept the address you log in with.">
             <input id="mt-email-from" className="mt-input" type="email" value={form.from} onChange={(e) => set('from')(e.target.value)} />
           </Field>
         </div>
@@ -242,7 +257,7 @@ export function EmailReportView({ client }: Props) {
       <div className="mt-card">
         <h3>Who gets it, and when</h3>
         <div className="mt-form-section">
-          <Field id="email-recipients" label="Recipients" hint="One address per line, or separated by commas. Up to 20.">
+          <Field id="email-recipients" label="Recipients" hint="One address per line, or separated by commas. Up to 20. Everyone gets the same email and can see the other addresses.">
             <textarea id="mt-email-recipients" className="mt-input" rows={3} value={form.recipients} onChange={(e) => set('recipients')(e.target.value)} />
           </Field>
           <div className="mt-field">
@@ -255,9 +270,9 @@ export function EmailReportView({ client }: Props) {
                 </label>
               ))}
             </div>
-            <div className="hint">Times are in {status.timeZone}, the tracker's TZ setting.</div>
+            <div className="hint">The report goes out once on each day you tick.</div>
           </div>
-          <Field id="email-time" label="Time">
+          <Field id="email-time" label="Time" hint={`In the ${status.timeZone} time zone. To change the zone, set TZ in .env, then run docker compose up -d.`}>
             <input id="mt-email-time" type="time" className="mt-input" value={form.time} onChange={(e) => set('time')(e.target.value)} />
           </Field>
         </div>
@@ -266,18 +281,19 @@ export function EmailReportView({ client }: Props) {
       <div className="mt-card">
         <h3>What's in it</h3>
         <div className="mt-form-section">
-          <Field id="email-greeting" label="Name in the greeting" hint={`"Good morning, ${form.greetingName.trim() || 'Sam'}". Leave empty for no name.`}>
+          <Field id="email-greeting" label="Name in the greeting" hint={greetingHint(form)}>
             <input id="mt-email-greeting" className="mt-input" maxLength={80} value={form.greetingName} onChange={(e) => set('greetingName')(e.target.value)} />
           </Field>
-          <Field id="email-url" label="Link to Actual" hint="Optional. The address you open Actual at, for an Open Actual button.">
+          <Field id="email-url" label="Link to Actual" hint="Optional. The full address you open Actual at, starting with https:// or http://. It adds an Open Actual button to the email.">
             <input id="mt-email-url" className="mt-input" placeholder="https://budget.example.com" value={form.budgetUrl} onChange={(e) => set('budgetUrl')(e.target.value)} />
           </Field>
         </div>
         <div className="mt-field" style={{ marginTop: 14 }}>
           <label>Reports from Actual</label>
           <div className="hint" style={{ marginTop: 0, marginBottom: 8 }}>
-            Custom reports you saved on Actual's Reports page, up to {MAX_REPORTS}. They're shown in the order you tick them, and changes you save in
-            Actual show up in the next email.
+            Custom reports you made and saved on Actual's Reports page. Actual's built-in cards, such as Net Worth and Cash Flow, aren't listed. Pick
+            up to {MAX_REPORTS}; they appear in the email in the order you tick them, shown by the number after each name. If you change a report in
+            Actual and save it, the next email uses the new version.
           </div>
           {reportsError && <div className="mt-note warn">Couldn't load the reports from Actual: {reportsError}</div>}
           {!reports && !reportsError && <div className="mt-empty">Loading reports…</div>}
@@ -310,7 +326,8 @@ export function EmailReportView({ client }: Props) {
         <div className="mt-field" style={{ marginTop: 14 }}>
           <label>Watched categories</label>
           <div className="hint" style={{ marginTop: 0, marginBottom: 8 }}>
-            Listed on their own with this month's spending next to the monthly average, for spending you want to keep an eye on.
+            Optional. Spending categories to keep an eye on. The email compares what you've spent in each so far this month with its monthly average
+            over the three months before.
           </div>
           {groupsError && <div className="mt-note warn">Couldn't load the categories from Actual: {groupsError}</div>}
           {!groups && !groupsError && <div className="mt-empty">Loading categories…</div>}
@@ -374,8 +391,13 @@ export function EmailReportView({ client }: Props) {
           >
             {busy === 'send' ? 'Sending…' : 'Send report now'}
           </button>
-          {dirty && <span className="mt-kpi-note">Unsaved changes. Test and send use the saved settings.</span>}
+          {dirty && <span className="mt-kpi-note">You have unsaved changes. Save them before sending. Preview shows the saved settings, without these changes.</span>}
         </div>
+        <p className="mt-sub" style={{ marginBottom: 0 }}>
+          <strong>Preview</strong> shows the report here and sends nothing. <strong>Send test email</strong> sends a short message, without any
+          budget figures, to check the mail server. <strong>Send report now</strong> sends the full report. Both go to all saved recipients, even
+          when the schedule is off.
+        </p>
         {error && (
           <div className="mt-note bad" style={{ marginTop: 10 }} role="alert">
             {error}

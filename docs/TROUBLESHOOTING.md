@@ -101,7 +101,7 @@ the first payment date.
      home internet providers block outgoing port 25; use 465 or 587.
 3. The test arrives but scheduled reports don't? Check that the top says
    *Schedule on* and shows the next send time, and that the time zone shown
-   under *Days* is yours. If not, set `TZ` in `.env` (for example
+   under *Time* is yours. If not, set `TZ` in `.env` (for example
    `TZ=America/New_York`) and run `docker compose up -d`.
 4. Still nothing? Look in the recipients' spam folder, and run
    `docker compose logs asset-tracker-backend | grep email`.
